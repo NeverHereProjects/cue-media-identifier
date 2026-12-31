@@ -1,12 +1,14 @@
 /**
- * CUE Desktop (Electron) — app window + background mode.
+ * CUE Desktop (Electron) — app window + floating bubble + background mode.
  *
- * Background mode: CUE lives in the system tray. Press Ctrl+Alt+C (or use the
- * tray menu) anywhere on Windows and it records 12 seconds from the mic in a
- * hidden window, identifies the song via CUE Cloud, and pops a notification
- * with the result. Clicking the notification opens the app with the answer.
+ * Floating bubble: a small always-on-top circle (bottom-right). Tap it — or
+ * press Ctrl+Alt+C anywhere, even while scrolling TikTok in another window —
+ * and CUE records 12 seconds from the mic in a hidden window, identifies the
+ * song via the CUE Cloud, and shows the title + matched lyric inside the
+ * bubble (plus a desktop notification). Clicking the bubble after a result
+ * opens the full app with the answer.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, nativeImage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
@@ -17,6 +19,8 @@ let URL = process.env.CUE_URL || (process.env.CUE_LOCAL ? LOCAL_URL : CLOUD_CAND
 let serverProc = null;
 let win = null;
 let tray = null;
+let widgetWin = null;
+let widgetResetTimer = null;
 let listeningInBackground = false;
 const LISTEN_SHORTCUT = 'Control+Alt+C';
 
@@ -100,7 +104,73 @@ function notify(title, body) {
   n.show();
 }
 
-// Runs in the hidden renderer: records LISTEN_SECONDS of mic audio, returns base64.
+// ---------------- Floating bubble widget ----------------
+const WIDGET_HTML = [
+  '<!DOCTYPE html><html><head><meta charset="utf-8"><style>',
+  '*{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Segoe UI,system-ui,sans-serif}',
+  '#bubble{width:132px;height:132px;margin:22px auto;border-radius:50%;cursor:pointer;-webkit-app-region:drag;',
+  'background:radial-gradient(circle at 35% 30%,#2b2519,#141210 75%);border:2px solid rgba(216,195,154,.75);',
+  'box-shadow:0 10px 34px rgba(0,0,0,.55),inset 0 0 24px rgba(216,195,154,.10);',
+  'display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f2ece2;padding:12px}',
+  '#bubble.listening{animation:pulseRing 1.3s ease-out infinite}',
+  '@keyframes pulseRing{0%{box-shadow:0 0 0 0 rgba(216,195,154,.45),0 10px 34px rgba(0,0,0,.55)}70%{box-shadow:0 0 0 22px rgba(216,195,154,0),0 10px 34px rgba(0,0,0,.55)}100%{box-shadow:0 0 0 0 rgba(216,195,154,0),0 10px 34px rgba(0,0,0,.55)}}',
+  '#wIcon{font-size:26px;color:#d8c39a;line-height:1}',
+  '#wTitle{font-family:Georgia,serif;font-size:15px;margin-top:4px;max-width:112px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}',
+  '#wSub{font-size:10px;color:#989187;margin-top:3px;max-width:112px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}',
+  '</style></head><body>',
+  '<div id="bubble"><div id="wIcon">&#9836;</div><div id="wTitle">CUE</div><div id="wSub">tap or Ctrl+Alt+C</div></div>',
+  '<script>',
+  'var state="idle";',
+  'window.__cueSet=function(s,data){state=s;var b=document.getElementById("bubble"),t=document.getElementById("wTitle"),u=document.getElementById("wSub");',
+  'b.classList.toggle("listening",s==="listening");',
+  'if(s==="listening"){t.textContent="Listening\\u2026";u.textContent="12s \\u2014 play the song";}',
+  'else if(s==="result"){t.textContent=(data&&data.title)||"Found";u.textContent=(((data&&data.creator)||"")+(data&&data.lyric?" \\u00b7 "+data.lyric:"")).trim()||"tap to open";}',
+  'else if(s==="error"){t.textContent="CUE";u.textContent=(data&&data.message)||"tap to try again";}',
+  'else{t.textContent="CUE";u.textContent="tap or Ctrl+Alt+C";}};',
+  'document.getElementById("bubble").addEventListener("click",function(){',
+  'if(state==="result"&&window.cueWidget){window.cueWidget.open();}else if(window.cueWidget){window.cueWidget.start();}});',
+  '</script></body></html>'
+].join('');
+
+function setWidgetState(state, data = {}) {
+  if (!widgetWin || widgetWin.isDestroyed()) return;
+  widgetWin.webContents.executeJavaScript(
+    'window.__cueSet && window.__cueSet(' + JSON.stringify(state) + ', ' + JSON.stringify(data) + ')'
+  ).catch(() => {});
+}
+function scheduleWidgetIdle(ms) {
+  if (widgetResetTimer) clearTimeout(widgetResetTimer);
+  widgetResetTimer = setTimeout(() => setWidgetState('idle'), ms);
+}
+
+function createWidget() {
+  if (widgetWin && !widgetWin.isDestroyed()) { widgetWin.show(); return; }
+  widgetWin = new BrowserWindow({
+    width: 176,
+    height: 176,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    show: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  try {
+    const { workArea } = screen.getPrimaryDisplay();
+    widgetWin.setPosition(workArea.x + workArea.width - 192, workArea.y + workArea.height - 192);
+  } catch {}
+  widgetWin.setAlwaysOnTop(true, 'screen-saver');
+  widgetWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(WIDGET_HTML));
+  widgetWin.on('closed', () => { widgetWin = null; });
+}
+
+// Runs in the hidden renderer: records 12 seconds of mic audio, returns base64.
 async function recordClipInPage() {
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
     .find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '';
@@ -139,9 +209,17 @@ async function recordInHiddenWindow() {
   }
 }
 
+function lyricLineOf(d) {
+  const transcript = String(d.transcript || '').split('\n')[0].trim();
+  if (transcript) return transcript.slice(0, 70);
+  const ev = Array.isArray(d.evidence) && d.evidence[0] ? String(d.evidence[0]) : '';
+  return ev.split('->')[1] ? ev.split('->')[1].trim().slice(0, 70) : ev.slice(0, 70);
+}
+
 async function backgroundListen() {
   if (listeningInBackground) return;
   listeningInBackground = true;
+  setWidgetState('listening');
   notify('CUE Listen', 'Listening for 12 seconds — play or sing the song…');
   try {
     const { audioBase64, mimeType } = await recordInHiddenWindow();
@@ -152,6 +230,8 @@ async function backgroundListen() {
     });
     const d = await resp.json().catch(() => ({}));
     if (resp.ok && d.found) {
+      setWidgetState('result', { title: d.title || '', creator: d.creator || '', lyric: lyricLineOf(d) });
+      scheduleWidgetIdle(20000);
       notify('CUE identified it', (d.title || '') + (d.creator ? ' — ' + d.creator : ''));
       if (win && !win.isDestroyed()) {
         win.webContents.executeJavaScript(
@@ -159,12 +239,18 @@ async function backgroundListen() {
         ).catch(() => {});
       }
     } else if (resp.status === 429) {
+      setWidgetState('error', { message: 'Free limit reached — tap to upgrade' });
+      scheduleWidgetIdle(8000);
       notify('CUE Listen', 'Daily free limit reached — open CUE to upgrade.');
       showWindow();
     } else {
+      setWidgetState('error', { message: "Couldn't hear it — tap to retry" });
+      scheduleWidgetIdle(8000);
       notify('CUE Listen', "Couldn't identify that clip — move closer to the music and try again.");
     }
   } catch (err) {
+    setWidgetState('error', { message: 'Mic failed — tap to retry' });
+    scheduleWidgetIdle(8000);
     notify('CUE Listen', 'Listening failed: ' + (err && err.message ? err.message : err));
   } finally {
     listeningInBackground = false;
@@ -180,6 +266,13 @@ function createTray() {
   const menu = Menu.buildFromTemplate([
     { label: 'Open CUE', click: showWindow },
     { label: 'Listen in background (Ctrl+Alt+C)', click: () => backgroundListen() },
+    {
+      label: 'Floating bubble', type: 'checkbox', checked: true,
+      click: item => {
+        if (item.checked) createWidget();
+        else if (widgetWin && !widgetWin.isDestroyed()) widgetWin.close();
+      }
+    },
     { type: 'separator' },
     { label: 'Quit CUE', click: () => app.quit() }
   ]);
@@ -188,6 +281,9 @@ function createTray() {
   tray.on('double-click', showWindow);
 }
 
+ipcMain.on('cue:listen', () => backgroundListen());
+ipcMain.on('cue:open', showWindow);
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -195,7 +291,7 @@ if (!gotLock) {
   app.on('second-instance', showWindow);
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    // Allow microphone capture (visible Listen button + hidden background window)
+    // Allow microphone capture (visible Listen button, bubble, hidden background window)
     try {
       session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
         callback(permission === 'media' || permission === 'microphone' || permission === 'audioCapture');
@@ -206,12 +302,15 @@ if (!gotLock) {
     if (URL === LOCAL_URL) await startLocalServer();
     createWindow();
     createTray();
+    createWidget();
     try { globalShortcut.register(LISTEN_SHORTCUT, () => backgroundListen()); } catch {}
   });
-  // Closing the window keeps CUE alive in the tray for background listening.
+  // Closing the window keeps CUE alive in the tray + bubble for background listening.
   app.on('window-all-closed', () => { if (!tray) app.quit(); });
   app.on('before-quit', () => {
     try { globalShortcut.unregisterAll(); } catch {}
+    if (widgetResetTimer) clearTimeout(widgetResetTimer);
+    if (widgetWin && !widgetWin.isDestroyed()) widgetWin.destroy();
     if (tray) { try { tray.destroy(); } catch {} tray = null; }
     if (serverProc) serverProc.kill();
   });

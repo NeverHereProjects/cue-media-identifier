@@ -1,0 +1,33 @@
+<!--
+  Merge into android/app/src/main/AndroidManifest.xml (Capacitor-generated):
+
+  1) Add inside <manifest>, alongside the existing <uses-permission> entries:
+       <uses-permission android:name="android.permission.RECORD_AUDIO" />
+       <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+       <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+       <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+       (INTERNET is already added by Capacitor.)
+
+  2) Add inside <application>, alongside the existing <activity>:
+-->
+
+<service
+    android:name=".CueListenService"
+    android:exported="false"
+    android:foregroundServiceType="microphone" />
+
+<service
+    android:name=".CueTileService"
+    android:exported="true"
+    android:label="CUE Listen"
+    android:icon="@drawable/ic_cue_tile"
+    android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+    <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+        android:value="true" />
+</service>
+
+<!-- Also copy ic_cue_tile.xml into android/app/src/main/res/drawable/ -->
