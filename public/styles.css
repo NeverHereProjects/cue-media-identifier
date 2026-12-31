@@ -94,6 +94,11 @@ textarea:focus{border-color:rgba(216,195,154,.55)}
   border-radius:2px;transition:.25s}
 .primary-btn:hover{background:#e8d6b2;transform:translateY(-1px)}
 .primary-btn:disabled{opacity:.6;cursor:wait;transform:none}
+.listen-btn{display:inline-flex;align-items:center;gap:10px;background:transparent;color:var(--gold);
+  border:1px solid rgba(216,195,154,.55);padding:16px 24px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:700;border-radius:2px;transition:.25s}
+.listen-btn:hover{background:var(--gold-soft);transform:translateY(-1px)}
+.listen-btn:disabled{opacity:.6;cursor:wait;transform:none}
 .clear-btn{background:none;border:0;color:var(--muted);font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600;padding:12px}
 .clear-btn:hover{color:var(--paper)}
 
@@ -187,6 +192,22 @@ textarea:focus{border-color:rgba(216,195,154,.55)}
   padding:11px 18px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;border-radius:2px;transition:.2s}
 .media-play-btn:hover{background:#e8d6b2}
 .media-note{font-size:12px;line-height:1.7;color:#8a837a;margin:12px 0 0}
+
+/* ---- Listen modal (Shazam-style mic capture) ---- */
+.listen-card{text-align:center}
+.listen-ring{width:110px;height:110px;margin:6px auto 20px;border:2px solid rgba(216,195,154,.5);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;animation:pulse 1.4s infinite;background:var(--gold-soft)}
+.listen-ring span{font-family:var(--serif);font-size:44px;color:var(--gold)}
+.listen-bars{display:flex;align-items:flex-end;justify-content:center;gap:5px;height:36px;margin-bottom:18px}
+.listen-bars span{width:5px;background:var(--gold);border-radius:2px;height:12px;animation:eq 1s ease-in-out infinite alternate}
+.listen-bars span:nth-child(2){animation-delay:.15s}
+.listen-bars span:nth-child(3){animation-delay:.3s}
+.listen-bars span:nth-child(4){animation-delay:.45s}
+.listen-bars span:nth-child(5){animation-delay:.6s}
+.listen-bars span:nth-child(6){animation-delay:.75s}
+.listen-bars span:nth-child(7){animation-delay:.9s}
+.listen-title{margin-bottom:8px}
+.listen-sub{font-size:14px;line-height:1.8;color:#b6afa5;margin:0 auto 22px;max-width:340px}
 
 /* ---- Nav / plan pill / usage ---- */
 .topnav{display:flex;gap:18px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}

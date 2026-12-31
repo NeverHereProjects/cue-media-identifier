@@ -85,6 +85,10 @@
               <span class="btn-label">Identify with AI</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14m-6-5 5 5-5 5"/></svg>
             </button>
+            <button type="button" class="listen-btn" id="listenBtn">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3ZM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              <span class="btn-label">Listen &amp; identify</span>
+            </button>
             <button type="button" class="clear-btn" id="clearBtn">Clear</button>
           </div>
           <div class="usage-line" id="usageLine">
@@ -354,6 +358,16 @@
         Your subscription renews monthly and can be cancelled anytime. CUE stores only your anonymous
         device ID to unlock Unlimited — never your card details.
       </p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="listenModal" hidden>
+    <div class="modal-card listen-card" role="dialog" aria-modal="true" aria-labelledby="listenTitle">
+      <div class="listen-ring" aria-hidden="true"><span id="listenCount">12</span></div>
+      <div class="listen-bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <h3 class="modal-title listen-title" id="listenTitle">Listening…</h3>
+      <p class="listen-sub" id="listenSub">Play or sing the song near your mic — hold steady for 12 seconds.</p>
+      <button type="button" class="action-link" id="listenCancel">Cancel</button>
     </div>
   </div>
 

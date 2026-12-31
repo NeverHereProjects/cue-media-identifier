@@ -8,7 +8,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { askAI, info: aiInfo, queueLength, activeCount } = require('./lib/ai');
+const { askAI, askAIAudio, info: aiInfo, queueLength, activeCount } = require('./lib/ai');
 const feedback = require('./lib/feedback');
 const game = require('./lib/game');
 const billing = require('./lib/billing');
@@ -204,6 +204,39 @@ async function findYouTubeId(query) {
 
 async function findTrailer(result) {
   return findYouTubeId(((result.title || '') + ' ' + (result.creator || '') + ' official trailer').trim());
+}
+
+// Optional true audio-fingerprint provider (AUDD). Set AUDD_API_KEY to enable;
+// instrumental/melody clips then match by fingerprint instead of by ear (AI).
+async function auddIdentify(audioBase64, mimeType) {
+  const token = process.env.AUDD_API_KEY || '';
+  if (!token) return null;
+  const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
+  const form = new FormData();
+  form.append('api_token', token);
+  form.append('file', new Blob([Buffer.from(audioBase64, 'base64')], { type: mimeType }), 'clip.' + ext);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const r = await fetch('https://api.audd.io/', { method: 'POST', body: form, signal: controller.signal });
+    const d = await r.json().catch(() => null);
+    if (!d || d.status !== 'success' || !d.result) return null;
+    const hit = d.result;
+    return sanitizeResult({
+      found: true,
+      type: 'song',
+      title: hit.title,
+      creator: hit.artist,
+      year: hit.release_date ? String(hit.release_date).slice(0, 4) : '',
+      confidence: 92,
+      reason: 'Matched by audio fingerprint.',
+      explanation: 'The clip\u2019s audio fingerprint matched "' + hit.title + '" by ' + hit.artist + ' in the recognition database.',
+      evidence: ['Audio fingerprint match -> "' + hit.title + '" by ' + hit.artist],
+      alternatives: [],
+      searchTerm: ((hit.title || '') + ' ' + (hit.artist || '')).trim()
+    }, 'song');
+  } catch { return null; }
+  finally { clearTimeout(timer); }
 }
 
 async function enrichMovie(result) {
@@ -514,6 +547,76 @@ const server = http.createServer(async (req, res) => {
       try { event = JSON.parse(raw); } catch { return sendJson(res, 400, { error: 'Invalid JSON' }); }
       const outcome = await billing.handleWebhookEvent(event);
       return sendJson(res, 200, { received: true, ...outcome });
+    }
+
+    // -------------------- Listen: identify from a mic clip (Shazam-style) --------------------
+    if (pathname === '/api/listen' && req.method === 'POST') {
+      const body = await readBody(req, 6 * 1024 * 1024);
+      const audioBase64 = String(body.audioBase64 || '');
+      const mimeType = String(body.mimeType || 'audio/webm').split(';')[0].trim().slice(0, 60);
+      if (!audioBase64 || audioBase64.length < 2000) {
+        return sendJson(res, 400, { error: 'Record a clip first — hold Listen for the full 12 seconds near the music.' });
+      }
+      if (audioBase64.length > 5500000) {
+        return sendJson(res, 413, { error: 'Clip is too long. Keep it under about 15 seconds.' });
+      }
+      if (!/^audio\//.test(mimeType)) {
+        return sendJson(res, 400, { error: 'Only audio clips are supported.' });
+      }
+
+      const userId = billing.userIdFor(req, body.userId);
+      const planNow = billing.planStatus(userId);
+      if (!planNow.unlimited && planNow.remainingToday <= 0) {
+        return sendJson(res, 429, {
+          error: 'You have used all ' + billing.FREE_LIMIT + ' free searches today. Upgrade to Unlimited for unlimited searches, or come back tomorrow.',
+          code: 'LIMIT_REACHED',
+          plan: planNow,
+          plans: billing.plans()
+        });
+      }
+
+      let result = null;
+      let transcript = '';
+      let listenMode = 'ai-audio';
+      try {
+        result = await auddIdentify(audioBase64, mimeType);
+        if (result) listenMode = 'fingerprint';
+      } catch (err) {
+        console.error('[listen] fingerprint provider failed:', err.message);
+      }
+
+      if (!result) {
+        const prompt = [
+          'You are CUE. Listen to this short audio clip: a song playing nearby, being sung, or being hummed.',
+          'Identify the exact song. If lyrics are audible, transcribe the key lines you can make out.',
+          'Respond with ONLY one valid JSON object, no markdown:',
+          '{"found": true, "type": "song", "title": "Exact Title", "creator": "Artist name", "year": "Release year as string or null", "confidence": 85, "reason": "One short sentence on what in the audio matched.", "explanation": "2-3 sentences explaining how you recognized it from the audio (lyrics/melody/instrumentation) and why alternatives fit less well.", "evidence": ["What was heard -> why it points to this song"], "alternatives": ["Other plausible title"], "searchTerm": "Short title + artist for cover art lookup", "transcript": "Key lyrics you could make out, or empty string"}',
+          'If you genuinely cannot identify a song from this clip, set "found": false, title to "Not identified", confidence 0, and still include your best-effort transcript.'
+        ].join('\n');
+        let raw;
+        try {
+          raw = await askAIAudio(audioBase64, mimeType, prompt);
+        } catch (err) {
+          return sendJson(res, 503, { error: 'Audio recognition is unavailable on this server right now.', detail: String(err && err.message || '').slice(0, 300) });
+        }
+        const parsed = extractJson(raw);
+        if (!parsed) {
+          return sendJson(res, 422, { error: 'Could not make sense of that clip. Try holding the phone closer to the music, louder, for the full 12 seconds.' });
+        }
+        transcript = String(parsed.transcript || '').slice(0, 600);
+        result = sanitizeResult(parsed, 'song');
+        if (result.found) result.type = 'song';
+      }
+
+      if (result.found) result = await enrich(result);
+      result.links = buildLinks(result);
+      result.mode = listenMode;
+      result.source = listenMode;
+      result.transcript = transcript;
+      result.query = transcript ? 'Heard: "' + transcript.slice(0, 140) + '"' : 'Audio clip (Listen)';
+      billing.recordUsage(userId);
+      result.plan = billing.planStatus(userId);
+      return sendJson(res, 200, gateFullSong(result, result.plan.unlimited));
     }
 
     // -------------------- Feedback loop (GitHub-backed) --------------------

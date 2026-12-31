@@ -297,6 +297,164 @@
     recognition.start();
   });
 
+  // ---- Listen & identify (Shazam-style mic capture) ----
+  const LISTEN_SECONDS = 12;
+  let listenStream = null;
+  let listenRecorder = null;
+  let listenChunks = [];
+  let listenWakeLock = null;
+  let listenCountdown = null;
+  let listenDeadline = 0;
+  let listenCancelled = false;
+  let listeningNow = false;
+
+  function pickListenMime() {
+    if (!window.MediaRecorder) return '';
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
+    for (const m of candidates) {
+      try { if (MediaRecorder.isTypeSupported(m)) return m; } catch {}
+    }
+    return '';
+  }
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = () => reject(new Error('Could not read recording'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  function cleanupListenUi() {
+    clearInterval(listenCountdown);
+    listenCountdown = null;
+    $('listenModal').hidden = true;
+    if (listenWakeLock) { try { listenWakeLock.release(); } catch {} listenWakeLock = null; }
+    if (listenStream) { listenStream.getTracks().forEach(t => { try { t.stop(); } catch {} }); listenStream = null; }
+    $('listenBtn').disabled = false;
+    listeningNow = false;
+  }
+  async function startListening() {
+    if (listeningNow) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      toast('Listening needs a modern browser with microphone support (Chrome/Edge/Safari, HTTPS).');
+      return;
+    }
+    try {
+      listenStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+    } catch (err) {
+      toast('Microphone permission denied — allow mic access to use Listen. (' + err.message + ')');
+      return;
+    }
+    listenCancelled = false;
+    listeningNow = true;
+    $('listenBtn').disabled = true;
+    listenChunks = [];
+    const mime = pickListenMime();
+    try {
+      listenRecorder = new MediaRecorder(listenStream, mime ? { mimeType: mime } : undefined);
+    } catch (err) {
+      toast('Could not start recording: ' + err.message);
+      cleanupListenUi();
+      return;
+    }
+    listenRecorder.ondataavailable = e => { if (e.data && e.data.size) listenChunks.push(e.data); };
+    listenRecorder.onstop = () => { finishListening(); };
+    listenRecorder.start(250);
+
+    $('listenModal').hidden = false;
+    $('listenCount').textContent = LISTEN_SECONDS;
+    $('listenTitle').textContent = 'Listening…';
+    $('listenSub').textContent = 'Play or sing the song near your mic — hold steady for ' + LISTEN_SECONDS + ' seconds.';
+    try { if (navigator.wakeLock) listenWakeLock = await navigator.wakeLock.request('screen'); } catch {}
+
+    listenDeadline = Date.now() + LISTEN_SECONDS * 1000;
+    listenCountdown = setInterval(() => {
+      const remaining = Math.max(0, (listenDeadline - Date.now()) / 1000);
+      $('listenCount').textContent = Math.ceil(remaining);
+      if (remaining <= 0) {
+        clearInterval(listenCountdown);
+        try { if (listenRecorder && listenRecorder.state !== 'inactive') listenRecorder.stop(); } catch {}
+      }
+    }, 100);
+  }
+  $('listenCancel').addEventListener('click', () => {
+    listenCancelled = true;
+    try { if (listenRecorder && listenRecorder.state !== 'inactive') listenRecorder.stop(); } catch {}
+  });
+  $('listenBtn').addEventListener('click', startListening);
+  // External trigger (e.g. Electron background shortcut drives the visible page)
+  window.CUE_LISTEN = { start: startListening };
+
+  async function finishListening() {
+    const recorder = listenRecorder;
+    const cancelled = listenCancelled;
+    listenRecorder = null;
+    cleanupListenUi();
+    if (cancelled) { toast('Listening cancelled'); return; }
+
+    const mimeType = (recorder && recorder.mimeType) || 'audio/webm';
+    const blob = new Blob(listenChunks, { type: mimeType });
+    listenChunks = [];
+    if (!blob.size || blob.size < 4000) {
+      toast('Clip too short — press Listen and hold the full ' + LISTEN_SECONDS + ' seconds near the music.');
+      return;
+    }
+
+    errorBox.hidden = true;
+    result.hidden = true;
+    loading.hidden = false;
+    submitBtn.disabled = true;
+    submitBtn.querySelector('.btn-label').textContent = 'Listening… identifying';
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const resp = await apiFetch('/api/listen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioBase64, mimeType, userId: USER_ID })
+      });
+      const data = await readJsonResponse(resp);
+      if (resp.status === 429 && data.code === 'LIMIT_REACHED') {
+        if (data.plan) { planState = data.plan; renderPlan(); }
+        errorBox.textContent = data.error || 'Daily free limit reached. Upgrade to Unlimited.';
+        errorBox.hidden = false;
+        openPricing();
+        return;
+      }
+      if (!resp.ok) throw new Error(data.error || 'Audio identification failed');
+      if (data.plan) { planState = data.plan; renderPlan(); }
+      const label = data.transcript
+        ? 'Heard: "' + data.transcript.slice(0, 140) + '"'
+        : 'Audio clip (Listen)';
+      renderResult(data, label);
+      if (data.found) {
+        addHistory(data, label);
+      } else {
+        toast(data.transcript
+          ? 'Heard: "' + data.transcript.slice(0, 80) + '" — not enough to pin the song. Try closer/louder.'
+          : 'Could not identify that clip — hold the phone closer to the music and try again.');
+      }
+    } catch (err) {
+      errorBox.textContent = err.message || 'Audio identification failed. Please try again.';
+      errorBox.hidden = false;
+    } finally {
+      loading.hidden = true;
+      submitBtn.disabled = false;
+      submitBtn.querySelector('.btn-label').textContent = 'Identify with AI';
+    }
+  }
+
+  // Result pushed in by the desktop background listener (Electron)
+  window.addEventListener('cue:result', e => {
+    const d = e.detail;
+    if (!d || !d.title) return;
+    if (d.plan) { planState = d.plan; renderPlan(); }
+    errorBox.hidden = true;
+    renderResult(d, d.query || 'Audio clip (Listen)');
+    if (d.found) addHistory(d, d.query || 'Audio clip (Listen)');
+  });
+
   // ---- Submit ----
   form.addEventListener('submit', async e => {
     e.preventDefault();

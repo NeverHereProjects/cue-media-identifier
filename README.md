@@ -63,7 +63,9 @@ Open the hosted URL in Chrome on Android → **⋮ → Install app**. See `andro
 ## Capabilities & limits
 
 - Identifies **songs, movies, and TV series** from text clues: lyrics, quotes, plots, characters, artist/director hints, melody descriptions, filenames.
+- **Listen & identify** (Shazam-style): hold your phone/PC mic near a song for 12s — the clip is identified by audio fingerprint (AudD, if `AUDD_API_KEY` is set) or by cloud-AI audio understanding (Google/OpenAI), then shown in the normal result card with play/download. Counts toward the daily allowance like a text search.
+- **Desktop background mode:** the Electron app lives in the system tray; press `Ctrl+Alt+C` anywhere to listen in the background and get a notification with the song name. Android background listening ships with the native APK (foreground-service plugin — see `android/README.md`).
 - Every result includes a **“Why this match?”** explanation + evidence, and a **Was this right?** feedback prompt whose corrections (saved to GitHub) improve later answers.
 - **Plans:** Free allows 15 fresh AI searches/day (game + cached/corrected answers are free); Unlimited ($10/month, Stripe) removes the cap. See `BILLING.md`.
-- **Does not** do audio fingerprinting (Shazam-style) from mic/file uploads; use Chrome's dictation button to speak your clue as text. (The game plays catalog previews — it doesn't listen to you.)
+- **Listen mode** records only while you hold the button (12s, visible indicator, cancel anytime). Identification is by audio fingerprint (AudD, optional) or AI audio understanding — best results with clear audio and audible lyrics/melody; pure-instrumental or very noisy clips may not resolve.
 - The temporary tunnel URL depends on this PC; **https://www.cue.find.io** will not, once deployed to a cloud host with an AI API key and DNS configured. See `CLOUD-DEPLOY.md`.
