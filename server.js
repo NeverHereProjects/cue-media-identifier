@@ -451,7 +451,7 @@ const server = http.createServer(async (req, res) => {
           };
           mode = 'catalog';
         } else {
-          return sendJson(res, 503, { error: 'AI bridge is unavailable right now. Please try again shortly.' });
+          return sendJson(res, 503, { error: 'AI bridge is unavailable right now. Please try again shortly.', detail: String(err && err.message || '').slice(0, 300) });
         }
       }
 
