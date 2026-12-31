@@ -440,7 +440,7 @@ const server = http.createServer(async (req, res) => {
             creator: m.creator || '',
             year: m.year || '',
             confidence: 55,
-            reason: 'Direct catalog match (AI bridge unavailable: ' + String(err.message).slice(0, 80) + ').',
+            reason: 'Direct catalog match (AI bridge unavailable: ' + String(err.message).slice(0, 300) + ').',
             explanation: 'The AI bridge was unavailable, so CUE fell back to a direct catalog search and picked the closest title match.',
             evidence: ['Catalog title match for "' + m.title + '"'],
             alternatives: direct.matches.slice(1, 3).map(x => x.title),
