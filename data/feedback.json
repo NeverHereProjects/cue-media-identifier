@@ -9,5 +9,19 @@
     "correct": true,
     "correction": "",
     "alternatives": []
+  },
+  {
+    "ts": 1798715414369,
+    "query": "Your name is Yaweh",
+    "kind": "auto",
+    "title": "Your Name Is Yaweh",
+    "creator": "Favour Grace Nganje",
+    "confidence": 55,
+    "correct": true,
+    "correction": "",
+    "alternatives": [
+      "Yaweh (feat. Charles Folie) [Worship Meddley Pt 1]",
+      "Yahweh We 🤍 You"
+    ]
   }
 ]

@@ -31,7 +31,7 @@ Every answer asks **“Was this the right answer?”** — Yes/No + an optional 
 
 ## Current URLs (until cloud deploy is completed)
 
-- Temporary public preview (requires this PC): **https://tall-items-camp-hjzs.loca.lt** — on the localtunnel warning page enter `154.163.187.43` and Continue.
+- Temporary public preview (requires this PC): **https://fuzzy-wings-battle-qb6h.loca.lt** — on the localtunnel warning page enter `154.163.187.43` and Continue.
 - Same-Wi-Fi (best for Android, no warning page): **http://192.168.250.8:8790**
 - Local: **http://localhost:8790**
 

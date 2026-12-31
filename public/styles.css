@@ -174,6 +174,20 @@ textarea:focus{border-color:rgba(216,195,154,.55)}
   background:var(--gold);color:#141210;padding:12px 22px;font-size:12px;font-weight:600;letter-spacing:.08em;border-radius:2px;
   box-shadow:0 12px 40px rgba(0,0,0,.4)}
 
+/* ---- Media player (play / download) ---- */
+.media-player{margin-top:22px;border:1px solid var(--line);border-radius:2px;padding:18px 20px;background:rgba(255,255,255,.025)}
+.media-player-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.media-player-title{font-size:10px;letter-spacing:.22em;font-weight:700;color:var(--gold)}
+.media-player-sub{font-size:12px;color:var(--muted)}
+.result-audio{width:100%;height:44px}
+.trailer-wrap{aspect-ratio:16/9;width:100%;background:#000;border-radius:2px;overflow:hidden}
+.trailer-wrap iframe,.trailer-wrap #trailerFrame{width:100%;height:100%;border:0;display:block}
+.media-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.media-play-btn{display:inline-flex;align-items:center;gap:8px;background:var(--gold);color:#141210;border:1px solid var(--gold);
+  padding:11px 18px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;border-radius:2px;transition:.2s}
+.media-play-btn:hover{background:#e8d6b2}
+.media-note{font-size:12px;line-height:1.7;color:#8a837a;margin:12px 0 0}
+
 /* ---- Nav / plan pill / usage ---- */
 .topnav{display:flex;gap:18px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
 .topnav a{color:var(--muted);transition:.2s}

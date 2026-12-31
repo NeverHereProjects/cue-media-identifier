@@ -172,7 +172,38 @@ async function enrichSong(result) {
     url: best.trackViewUrl,
     preview: best.previewUrl
   };
+  result.previewUrl = best.previewUrl || '';
+  const fullId = await findYouTubeId((result.title || '') + ' ' + (result.creator || '') + ' official audio');
+  if (fullId) {
+    result.fullVideoId = fullId;
+    result.fullVideoUrl = 'https://www.youtube.com/watch?v=' + fullId;
+  }
   return result;
+}
+
+async function findYouTubeId(query) {
+  const q = encodeURIComponent(String(query || '').trim());
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const r = await fetch('https://www.youtube.com/results?search_query=' + q, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9'
+      }
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const ids = [...html.matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)].map(m => m[1]);
+    const unique = [...new Set(ids)];
+    return unique.length ? unique[0] : null;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
+async function findTrailer(result) {
+  return findYouTubeId(((result.title || '') + ' ' + (result.creator || '') + ' official trailer').trim());
 }
 
 async function enrichMovie(result) {
@@ -194,6 +225,11 @@ async function enrichMovie(result) {
     url: best.contenturls && best.contenturls.desktop ? best.contenturls.desktop
       : 'https://en.wikipedia.org/wiki/' + encodeURIComponent(best.title.replace(/ /g, '_'))
   };
+  const trailerId = await findTrailer(result);
+  if (trailerId) {
+    result.trailerId = trailerId;
+    result.trailerUrl = 'https://www.youtube.com/watch?v=' + trailerId;
+  }
   return result;
 }
 
@@ -204,12 +240,27 @@ async function enrich(result) {
   } catch { return result; }
 }
 
+// Full-song playback (YouTube embed) is an Unlimited-only perk: withhold the
+// video ID from free responses and flag a locked teaser instead.
+function gateFullSong(result, unlimited) {
+  const out = { ...result };
+  const isUnlimited = unlimited !== undefined ? unlimited : Boolean(result.plan && result.plan.unlimited);
+  if (out.type === 'song' && !isUnlimited) {
+    out.fullLocked = Boolean(out.fullVideoId);
+    delete out.fullVideoId;
+    delete out.fullVideoUrl;
+  }
+  return out;
+}
+
 function buildLinks(result) {
   const title = result.title || '';
   const creator = result.creator || '';
   const q = encodeURIComponent((title + ' ' + creator).trim() || result.searchTerm);
   return {
     youtube: 'https://www.youtube.com/results?search_query=' + q,
+    youtubeMovies: 'https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' full movie').trim()),
+    spotify: 'https://open.spotify.com/search/' + q,
     wikipedia: 'https://en.wikipedia.org/w/index.php?search=' + q,
     imdb: 'https://www.imdb.com/find/?q=' + encodeURIComponent(title),
     itunes: 'https://music.apple.com/us/search?term=' + q
@@ -327,7 +378,11 @@ const server = http.createServer(async (req, res) => {
       const key = kind + ':' + normalizeQuery(query) + ':' + fbKey(fb);
       if (aiCache.has(key)) {
         const cached = aiCache.get(key);
-        return sendJson(res, 200, { ...cached, fromCache: true, feedbackUsed: fb.used, plan: billing.planStatus(userId) });
+        const currentPlan = billing.planStatus(userId);
+        return sendJson(res, 200, gateFullSong(
+          { ...cached, fromCache: true, feedbackUsed: fb.used, plan: currentPlan },
+          currentPlan.unlimited
+        ));
       }
       // Free plan: 15 fresh AI searches/day. Unlimited plan: never limited.
       // Cached answers and saved user corrections cost no AI call, so they never consume the allowance.
@@ -414,7 +469,7 @@ const server = http.createServer(async (req, res) => {
         aiCache.set(key, result);
         if (aiCache.size > 200) aiCache.delete(aiCache.keys().next().value);
       }
-      return sendJson(res, 200, result);
+      return sendJson(res, 200, gateFullSong(result, result.plan.unlimited));
     }
 
     // -------------------- Plans & payments (Stripe) --------------------

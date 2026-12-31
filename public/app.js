@@ -28,6 +28,16 @@
     const headers = { ...(opts.headers || {}), 'X-CUE-USER': USER_ID };
     return fetch(pathname, { ...opts, headers });
   }
+  // Parse JSON safely: tunnels/proxies can return HTML error pages (e.g. 502 Bad Gateway)
+  async function readJsonResponse(resp) {
+    const text = await resp.text();
+    try { return JSON.parse(text); }
+    catch {
+      throw new Error(resp.status === 502
+        ? 'Server temporarily unavailable (Bad Gateway) — please try again in a moment.'
+        : 'Unexpected server response (' + resp.status + ') — please try again.');
+    }
+  }
 
   const EXAMPLES = {
     auto: [
@@ -309,7 +319,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q, kind, userId: USER_ID })
       });
-      const data = await resp.json();
+      const data = await readJsonResponse(resp);
       if (resp.status === 429 && data.code === 'LIMIT_REACHED') {
         if (data.plan) { planState = data.plan; renderPlan(); }
         errorBox.textContent = data.error || 'Daily free limit reached. Upgrade to Unlimited for unlimited searches.';
@@ -398,6 +408,7 @@
     }
 
     resetFeedback(d, q);
+    setupMediaPlayer(d);
 
     const altWrap = $('alternatives');
     const altChips = $('altChips');
@@ -470,6 +481,100 @@
       b.disabled = false;
       b.classList.remove('selected');
     });
+  }
+
+  // ---- Media player: play songs (30s preview) / trailers, download previews ----
+  function setupMediaPlayer(d) {
+    const wrap = $('mediaPlayer');
+    const audio = $('resultAudio');
+    const trailerWrap = $('trailerWrap');
+    const trailerFrame = $('trailerFrame');
+    const playBtn = $('mediaPlayBtn');
+    const downloadBtn = $('mediaDownloadBtn');
+    const trailerBtn = $('mediaTrailerBtn');
+    const note = $('mediaNote');
+
+    try { audio.pause(); } catch {}
+    audio.removeAttribute('src');
+    try { audio.load(); } catch {}
+    audio.hidden = true;
+    trailerFrame.innerHTML = '';
+    trailerWrap.hidden = true;
+    playBtn.hidden = true;
+    playBtn.onclick = null;
+    downloadBtn.hidden = true;
+    downloadBtn.removeAttribute('href');
+    trailerBtn.hidden = true;
+    trailerBtn.removeAttribute('href');
+    note.textContent = '';
+
+    if (!d.found) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    const links = d.links || {};
+    const preview = d.previewUrl || (d.catalog && d.catalog.preview) || '';
+    const unlimited = Boolean(d.plan && d.plan.unlimited);
+    const embedVideo = id => {
+      trailerWrap.hidden = false;
+      trailerFrame.innerHTML = '<iframe src="https://www.youtube.com/embed/' + id +
+        '?autoplay=1&rel=0" title="Video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
+      playBtn.hidden = true;
+    };
+
+    if (d.type === 'song') {
+      $('mediaPlayerTitle').textContent = unlimited && d.fullVideoId ? 'PLAY FULL SONG' : 'PLAY PREVIEW';
+      $('mediaPlayerSub').textContent = d.title + (d.creator ? ' — ' + d.creator : '');
+      let noteText = '';
+      if (preview) {
+        audio.hidden = false;
+        audio.src = preview;
+        downloadBtn.hidden = false;
+        downloadBtn.href = preview;
+        downloadBtn.textContent = 'Download preview (30s)';
+        noteText = '30-second preview plays above and can be downloaded.';
+      }
+      if (d.fullVideoId) {
+        playBtn.hidden = false;
+        playBtn.textContent = 'Play full song';
+        playBtn.onclick = () => embedVideo(d.fullVideoId);
+        noteText += (noteText ? ' ' : '') + 'Unlimited: the full song streams in-app above (YouTube).';
+      } else if (d.fullLocked) {
+        playBtn.hidden = false;
+        playBtn.textContent = 'Play full song — Unlimited';
+        playBtn.onclick = () => openPricing();
+        noteText += (noteText ? ' ' : '') + 'Full-song playback is an Unlimited perk — upgrade for unlimited searches + full songs.';
+      } else if (!preview) {
+        trailerBtn.hidden = false;
+        trailerBtn.href = links.youtube || '#';
+        trailerBtn.textContent = 'Listen on YouTube';
+        noteText = 'No preview audio was found for this song — use YouTube / Apple Music below to hear the full track.';
+      }
+      note.textContent = noteText;
+      return;
+    }
+
+    // Movies / TV: playable trailer (YouTube embed)
+    $('mediaPlayerTitle').textContent = 'WATCH TRAILER';
+    $('mediaPlayerSub').textContent = d.title + (d.year ? ' (' + d.year + ')' : '');
+    if (d.trailerId) {
+      playBtn.hidden = false;
+      playBtn.textContent = 'Play trailer';
+      playBtn.onclick = () => embedVideo(d.trailerId);
+      downloadBtn.hidden = false;
+      downloadBtn.href = d.trailerUrl || links.youtube || '#';
+      downloadBtn.textContent = 'Open trailer on YouTube';
+      note.textContent = 'Trailer streams from YouTube inside the player.';
+      if (unlimited) {
+        trailerBtn.hidden = false;
+        trailerBtn.href = links.youtubeMovies || links.youtube || '#';
+        trailerBtn.textContent = 'Watch full movie — official stores';
+        note.textContent += ' Unlimited members also get one-tap links to the full movie on official stores.';
+      }
+    } else {
+      trailerBtn.hidden = false;
+      trailerBtn.href = links.youtube || '#';
+      trailerBtn.textContent = 'Find trailer on YouTube';
+      note.textContent = 'No embeddable trailer was found automatically — tap above to search YouTube for the official trailer.';
+    }
   }
 
   async function sendFeedback(correct, correction = '') {
@@ -684,7 +789,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: clashMode, difficulty: clashDiff, artist: clashArtist })
       });
-      data = await r.json();
+      data = await readJsonResponse(r);
       if (!r.ok) throw new Error(data.error || 'Could not load a question');
     } catch (err) {
       toast('Game error: ' + err.message);
@@ -758,7 +863,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: game.current.id, guess, elapsedMs, streak: game.streak })
       });
-      outcome = await r.json();
+      outcome = await readJsonResponse(r);
       if (!r.ok) throw new Error(outcome.error || 'Check failed');
     } catch (err) {
       toast(err.message);

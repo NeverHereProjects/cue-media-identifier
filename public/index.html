@@ -143,6 +143,23 @@
             <p class="fb-done" id="fbDone" hidden></p>
           </div>
 
+          <div class="media-player" id="mediaPlayer" hidden>
+            <div class="media-player-head">
+              <span class="media-player-title" id="mediaPlayerTitle">PLAY</span>
+              <span class="media-player-sub" id="mediaPlayerSub"></span>
+            </div>
+            <audio id="resultAudio" controls preload="none" class="result-audio"></audio>
+            <div class="trailer-wrap" id="trailerWrap" hidden>
+              <div id="trailerFrame"></div>
+            </div>
+            <div class="media-actions">
+              <button type="button" class="media-play-btn" id="mediaPlayBtn" hidden>Play trailer</button>
+              <a class="action-link" id="mediaDownloadBtn" hidden download target="_blank" rel="noopener noreferrer">Download</a>
+              <a class="action-link" id="mediaTrailerBtn" hidden target="_blank" rel="noopener noreferrer">Watch trailer on YouTube</a>
+            </div>
+            <p class="media-note" id="mediaNote"></p>
+          </div>
+
           <div class="alternatives" id="alternatives" hidden>
             <span class="alt-label">ALSO POSSIBLY</span>
             <div class="alt-chips" id="altChips"></div>
