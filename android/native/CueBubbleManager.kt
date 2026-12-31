@@ -1,4 +1,4 @@
-package com.cue.app
+package app.cue.mediadetective
 
 import android.content.Context
 import android.content.Intent

@@ -1,0 +1,9 @@
+{
+  "appId": "app.cue.mediadetective",
+  "appName": "CUE",
+  "webDir": "public",
+  "server": {
+    "url": "https://cue-media-identifier.onrender.com",
+    "cleartext": false
+  }
+}

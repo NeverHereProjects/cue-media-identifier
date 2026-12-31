@@ -945,7 +945,7 @@
       const r = await apiFetch('/api/game/round', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: clashMode, difficulty: clashDiff, artist: clashArtist })
+        body: JSON.stringify({ mode: clashMode, difficulty: clashDiff, artist: clashArtist, exclude: game.usedTitles || [] })
       });
       data = await readJsonResponse(r);
       if (!r.ok) throw new Error(data.error || 'Could not load a question');
@@ -1036,6 +1036,9 @@
     } else {
       game.streak = 0;
     }
+    if (outcome.answer && outcome.answer.title) {
+      (game.usedTitles = game.usedTitles || []).push(outcome.answer.title);
+    }
     updateHud();
 
     const answerNorm = normTitleClient(outcome.answer && outcome.answer.title);
@@ -1094,7 +1097,7 @@
     const nick = $('clashNick').value.trim().slice(0, 24) || 'Player';
     $('clashNick').value = nick;
     try { localStorage.setItem(NICK_KEY, nick); } catch {}
-    game = { nick, round: 0, score: 0, streak: 0, bestStreak: 0, correctCount: 0, answered: false, current: null, timerStarted: false, roundStartedAt: Date.now() };
+    game = { nick, round: 0, score: 0, streak: 0, bestStreak: 0, correctCount: 0, answered: false, current: null, timerStarted: false, roundStartedAt: Date.now(), usedTitles: [] };
     $('clashSetup').hidden = true;
     $('clashEnd').hidden = true;
     $('clashStage').hidden = false;

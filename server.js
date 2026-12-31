@@ -650,7 +650,8 @@ const server = http.createServer(async (req, res) => {
         const round = await game.newRound({
           mode: ['clash', 'listen', 'clue'].includes(body.mode) ? body.mode : 'clash',
           difficulty: body.difficulty || 'medium',
-          artist: String(body.artist || 'All').slice(0, 60)
+          artist: String(body.artist || 'All').slice(0, 60),
+          exclude: Array.isArray(body.exclude) ? body.exclude.map(x => String(x).slice(0, 120)).slice(0, 60) : []
         });
         return sendJson(res, 200, round);
       } catch (err) {
