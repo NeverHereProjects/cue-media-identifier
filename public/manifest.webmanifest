@@ -1,0 +1,21 @@
+{
+  "name": "CUE — AI Song & Movie Identifier",
+  "short_name": "CUE",
+  "id": "https://www.cue.find.io/",
+  "description": "AI-powered song and movie identification from lyrics, quotes, and descriptions.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0c0b0a",
+  "theme_color": "#0c0b0a",
+  "categories": ["entertainment", "music", "utilities"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Identify now", "short_name": "Identify", "url": "/#detect" }
+  ]
+}

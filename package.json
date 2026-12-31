@@ -1,0 +1,17 @@
+{
+  "name": "cue-media-identifier",
+  "version": "1.0.0",
+  "description": "CUE - AI-powered song & movie identifier for web, desktop, and Android",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "desktop": "electron .",
+    "health": "node -e \"fetch('http://127.0.0.1:8790/api/health').then(r=>r.json()).then(console.log)\""
+  },
+  "devDependencies": {
+    "electron": "^45.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "app.cue.mediadetective",
+  "appName": "CUE",
+  "webDir": "../public",
+  "bundledWebRuntime": false,
+  "server": {
+    "url": "https://www.cue.find.io",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

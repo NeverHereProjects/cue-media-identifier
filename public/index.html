@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0b0a" />
+  <meta name="description" content="CUE — an AI-powered song and movie identifier. Paste lyrics, a quote, a plot, or a vague memory and get the exact title." />
+  <link rel="canonical" href="https://www.cue.find.io/" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CUE" />
+  <title>CUE — Name That Song. Name That Scene.</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="CUE home">
+      <span class="brand-mark">CUE<span class="brand-dot">.</span></span>
+      <span class="brand-sub">AI MEDIA DETECTIVE</span>
+    </a>
+    <div class="topbar-right">
+      <nav class="topnav" aria-label="Sections">
+        <a href="#detect">Identify</a>
+        <a href="#clash">Play</a>
+        <a href="#plans">Plans</a>
+      </nav>
+      <span class="status" id="aiStatus"><span class="status-dot"></span><span id="aiStatusText">CONNECTING</span></span>
+      <button class="plan-pill" id="planPill" type="button" title="Your plan — click for details">FREE · 15/DAY</button>
+      <button class="install-btn" id="upgradeBtnTop" type="button">Upgrade</button>
+      <button class="install-btn ghost" id="installBtn" hidden>Install app</button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-inner">
+        <p class="eyebrow"><span class="eyebrow-line"></span> SONG &amp; MOVIE IDENTIFICATION</p>
+        <h1 class="hero-title">Name that song.<br><em>Name that scene.</em></h1>
+        <p class="hero-lead">
+          Paste a lyric, a movie quote, a plot, a melody description, or even a filename.
+          Ask AI to find the exact title — and get the artist, director, year, and why it matches.
+        </p>
+      </div>
+    </section>
+
+    <section class="workbench" id="detect">
+      <div class="workbench-card">
+        <div class="mode-row" role="tablist" aria-label="What are we identifying?">
+          <button class="mode active" data-kind="auto" role="tab" aria-selected="true">Auto detect</button>
+          <button class="mode" data-kind="song" role="tab" aria-selected="false">Song</button>
+          <button class="mode" data-kind="movie" role="tab" aria-selected="false">Movie</button>
+          <span class="mode-hint" id="modeHint">I'll figure out which one it is</span>
+        </div>
+
+        <form id="identifyForm" autocomplete="off">
+          <label class="input-label" for="query">YOUR CLUE</label>
+          <div class="textarea-wrap">
+            <textarea id="query" name="query" rows="4" maxlength="1800"
+              placeholder="Paste lyrics, a line of dialogue, describe the scene, or type anything you remember…"></textarea>
+            <button type="button" class="mic-btn" id="micBtn" title="Dictate your clue" aria-label="Dictate your clue">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
+            </button>
+          </div>
+          <div class="input-meta">
+            <span id="dictationHint">Tip: vague memories work too — "80s song with a synth riff about a bright blue raincoat"</span>
+            <span id="charCount">0 / 1800</span>
+          </div>
+
+          <div class="examples">
+            <span class="examples-label">TRY ONE:</span>
+            <div class="example-chips" id="exampleChips"></div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="primary-btn" id="submitBtn">
+              <span class="btn-label">Identify with AI</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14m-6-5 5 5-5 5"/></svg>
+            </button>
+            <button type="button" class="clear-btn" id="clearBtn">Clear</button>
+          </div>
+          <div class="usage-line" id="usageLine">
+            <span id="usageText">Free plan · 15 searches per day</span>
+            <button type="button" class="text-btn" id="usageUpgrade">Go Unlimited</button>
+          </div>
+        </form>
+
+        <div class="loading" id="loading" hidden>
+          <div class="loader-visual" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+          <p class="loading-title">Searching memory &amp; metadata…</p>
+          <p class="loading-sub">AI is connecting your clue to the exact title</p>
+        </div>
+
+        <div class="error-box" id="errorBox" hidden role="alert"></div>
+
+        <div class="result" id="result" hidden>
+          <div class="result-head">
+            <span class="result-badge" id="resultBadge">SONG</span>
+            <span class="result-source" id="resultSource"></span>
+          </div>
+          <div class="result-body">
+            <div class="result-art" id="resultArt"><span class="art-monogram" id="artMonogram">C</span></div>
+            <div class="result-main">
+              <h2 class="result-title" id="resultTitle"></h2>
+              <p class="result-credit" id="resultCredit"></p>
+              <div class="confidence">
+                <div class="confidence-top"><span>Confidence</span><strong id="confidenceVal">0%</strong></div>
+                <div class="confidence-track"><div class="confidence-fill" id="confidenceFill"></div></div>
+              </div>
+            </div>
+          </div>
+          <p class="result-reason" id="resultReason"></p>
+
+          <div class="why-box" id="whyBox" hidden>
+            <div class="why-title">WHY THIS MATCH?</div>
+            <p class="why-text" id="resultExplanation"></p>
+            <ul class="evidence-list" id="evidenceList"></ul>
+            <p class="feedback-warning" id="feedbackWarning" hidden></p>
+          </div>
+
+          <div class="feedback-box" id="feedbackBox" hidden>
+            <div class="fb-question">Was this the right answer?</div>
+            <div class="fb-actions">
+              <button type="button" class="fb-btn yes" id="fbYes">Yes, correct</button>
+              <button type="button" class="fb-btn no" id="fbNo">No, wrong</button>
+            </div>
+            <form class="fb-correction" id="fbCorrectionForm" hidden>
+              <label for="fbCorrection">What should it have been?</label>
+              <div class="fb-correction-row">
+                <input id="fbCorrection" maxlength="180" autocomplete="off" placeholder="Correct title (plus artist/director if you know it)" />
+                <button type="submit" class="action-link">Save correction</button>
+              </div>
+              <p class="fb-note">Saved to GitHub (.cue/feedback.json + a “cue-feedback” issue) and used to improve future answers.</p>
+            </form>
+            <p class="fb-done" id="fbDone" hidden></p>
+          </div>
+
+          <div class="alternatives" id="alternatives" hidden>
+            <span class="alt-label">ALSO POSSIBLY</span>
+            <div class="alt-chips" id="altChips"></div>
+          </div>
+          <div class="result-actions" id="resultActions"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section clash-section" id="clash">
+      <div class="container">
+        <p class="eyebrow"><span class="eyebrow-line"></span> CUE CLASH · MUSIC BLIND TEST</p>
+        <h2 class="section-title">Listen. Guess.<br><em>Beat the clock.</em></h2>
+        <p class="clash-lead">
+          A Meloclash-style blind test: hear a 10-second preview, pick the song before the timer runs out.
+          Faster answers earn more points — chain correct answers to build a streak bonus. 10 questions per game.
+        </p>
+
+        <div class="clash-card">
+          <div class="clash-setup" id="clashSetup">
+            <div class="clash-setup-row">
+              <div class="clash-field">
+                <label class="input-label" for="clashNick">YOUR NICKNAME</label>
+                <input class="clash-input" id="clashNick" maxlength="24" autocomplete="nickname" placeholder="e.g. TuneHunter" />
+              </div>
+              <div class="clash-field">
+                <span class="input-label">MODE</span>
+                <div class="clash-seg" role="group" aria-label="Game mode">
+                  <button type="button" class="cseg active" data-gmode="clash">Blind test · 10s audio</button>
+                  <button type="button" class="cseg" data-gmode="clue">Clue quiz</button>
+                </div>
+              </div>
+              <div class="clash-field">
+                <span class="input-label">DIFFICULTY (CLUE QUIZ)</span>
+                <div class="clash-seg" role="group" aria-label="Difficulty">
+                  <button type="button" class="cseg" data-diff="easy">Easy</button>
+                  <button type="button" class="cseg active" data-diff="medium">Medium</button>
+                  <button type="button" class="cseg" data-diff="hard">Hard</button>
+                </div>
+              </div>
+            </div>
+            <span class="input-label">PICK AN ARTIST (BLIND TEST)</span>
+            <div class="artist-chips" id="artistChips"><span class="clash-loading">Loading artists…</span></div>
+            <button type="button" class="primary-btn clash-play" id="clashStart">
+              <span class="btn-label">Play now</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14m-6-5 5 5-5 5"/></svg>
+            </button>
+            <div class="clash-board" id="leaderboard" hidden>
+              <div class="board-title">LOCAL LEADERBOARD</div>
+              <ol class="board-list" id="boardList"></ol>
+            </div>
+          </div>
+
+          <div class="clash-stage" id="clashStage" hidden>
+            <div class="clash-hud">
+              <span>Question <strong id="clashRound">1/10</strong></span>
+              <span>Score <strong id="clashScore">0</strong></span>
+              <span>Streak <strong id="clashStreak">0</strong></span>
+              <button type="button" class="text-btn" id="clashQuit">Quit</button>
+            </div>
+            <div class="clash-timer" id="clashTimerWrap">
+              <div class="clash-timer-fill" id="clashTimerFill"></div>
+              <span class="clash-timer-text" id="clashTimerText">10.0s</span>
+            </div>
+            <div class="clash-player">
+              <div class="clash-art" id="clashArtWrap"><span class="art-monogram" id="clashArtMono">?</span></div>
+              <div class="clash-player-main">
+                <p class="clash-clue" id="clashClue">Press play and listen…</p>
+                <div class="clash-controls">
+                  <button type="button" class="clash-playbtn" id="clashPlayBtn" aria-label="Play or pause preview">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
+                  <span class="clash-now" id="clashNow">10-second preview</span>
+                </div>
+                <audio id="clashAudio" preload="none"></audio>
+              </div>
+            </div>
+            <div class="clash-options" id="clashOptions"></div>
+            <div class="clash-feedback" id="clashFeedback" hidden>
+              <div class="clash-fb-title" id="clashFbTitle"></div>
+              <p class="clash-fb-points" id="clashFbPoints"></p>
+              <p class="clash-fb-explain" id="clashFbExplain"></p>
+              <button type="button" class="primary-btn" id="clashNext">Next question</button>
+            </div>
+          </div>
+
+          <div class="clash-end" id="clashEnd" hidden>
+            <div class="clash-end-title">Game over</div>
+            <p class="clash-end-line" id="clashEndLine"></p>
+            <div class="board-title">LEADERBOARD</div>
+            <ol class="board-list" id="endBoardList"></ol>
+            <button type="button" class="primary-btn" id="clashAgain">Play again</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section plans-section" id="plans">
+      <div class="container">
+        <p class="eyebrow"><span class="eyebrow-line"></span> PLANS</p>
+        <h2 class="section-title small">Free forever.<br><em>Unlimited when you want more.</em></h2>
+        <div class="plans-grid">
+          <div class="plan-card">
+            <div class="plan-name">FREE</div>
+            <div class="plan-price">$0</div>
+            <ul class="plan-feats">
+              <li id="freeLimitLine">15 AI searches per day</li>
+              <li>Song &amp; movie identification with explanations</li>
+              <li>CUE CLASH game — always free</li>
+              <li>Feedback helps train future answers</li>
+            </ul>
+            <button type="button" class="plan-btn ghost-btn" id="currentPlanBtn">Your current plan</button>
+          </div>
+          <div class="plan-card featured">
+            <div class="plan-badge">MOST POPULAR</div>
+            <div class="plan-name">UNLIMITED</div>
+            <div class="plan-price" id="unlimitedPrice">$4.99<span>/month</span></div>
+            <ul class="plan-feats">
+              <li>Unlimited AI searches — no daily cap</li>
+              <li>Everything in Free</li>
+              <li>Cancel anytime in one click (Stripe portal / email link)</li>
+              <li>Supports development of CUE</li>
+            </ul>
+            <button type="button" class="plan-btn" id="upgradeBtnPlans">Upgrade to Unlimited</button>
+          </div>
+        </div>
+        <p class="plans-note">Payments are processed securely by Stripe — CUE never sees your card number. After payment, Stripe notifies this server, your account becomes Unlimited instantly, and payouts go to the owner’s bank account (see BILLING.md).</p>
+      </div>
+    </section>
+
+    <section class="how section" id="how">
+      <div class="container">
+        <p class="eyebrow"><span class="eyebrow-line"></span> HOW IT WORKS</p>
+        <h2 class="section-title">From a fragment<br><em>to the full title.</em></h2>
+        <div class="steps">
+          <div class="step"><span class="step-num">01</span><h3>Give a clue</h3><p>Lyrics, dialogue, a character, a melody in words, a year, or a half-remembered line.</p></div>
+          <div class="step"><span class="step-num">02</span><h3>AI connects it</h3><p>The AI detective reasons over music and film knowledge to pinpoint the exact work.</p></div>
+          <div class="step"><span class="step-num">03</span><h3>Get the name</h3><p>See the title, artist or director, year, match reasoning, and links to listen or watch.</p></div>
+        </div>
+        <p class="capability-note">
+          <strong>Good to know:</strong> CUE identifies from text clues (lyrics, quotes, plot, descriptions).
+          It does not do audio fingerprinting from a microphone or uploaded song file — dictate what you hear, or paste the lyrics.
+        </p>
+      </div>
+    </section>
+
+    <section class="history section" id="historySection" hidden>
+      <div class="container">
+        <div class="history-head">
+          <div>
+            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR HISTORY</p>
+            <h2 class="section-title small">Recent finds</h2>
+          </div>
+          <button class="text-btn" id="clearHistory">Clear history</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div><span class="brand-mark small">CUE<span class="brand-dot">.</span></span><p>Name the song. Name the scene.</p></div>
+      <div class="footer-meta"><span>Powered by OpenCode AI</span><span>Web &middot; Desktop &middot; Android</span></div>
+    </div>
+  </footer>
+
+  <div class="modal-backdrop" id="pricingModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pricingTitle">
+      <button type="button" class="modal-close" id="pricingClose" aria-label="Close">×</button>
+      <h3 class="modal-title" id="pricingTitle">Go Unlimited</h3>
+      <div class="modal-plans">
+        <div class="modal-plan">
+          <strong>Free</strong>
+          <span id="modalFreeLine">15 searches/day</span>
+        </div>
+        <div class="modal-plan featured">
+          <strong>Unlimited</strong>
+          <span id="modalUnlimitedLine">$4.99/month · unlimited searches</span>
+        </div>
+      </div>
+      <form id="checkoutForm">
+        <label class="input-label" for="checkoutEmail">EMAIL FOR RECEIPT (OPTIONAL)</label>
+        <input class="clash-input" id="checkoutEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+        <button type="submit" class="primary-btn modal-checkout" id="checkoutBtn">
+          <span class="btn-label" id="checkoutBtnLabel">Continue to secure checkout</span>
+        </button>
+      </form>
+      <p class="checkout-msg" id="checkoutMsg"></p>
+      <p class="pay-note">
+        You’ll pay on Stripe’s secure checkout page (card, Apple Pay/Google Pay where available).
+        Your subscription renews monthly and can be cancelled anytime. CUE stores only your anonymous
+        device ID to unlock Unlimited — never your card details.
+      </p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

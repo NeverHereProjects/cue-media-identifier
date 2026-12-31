@@ -1,0 +1,13 @@
+[
+  {
+    "ts": 1798715009195,
+    "query": "Here's looking at you, kid",
+    "kind": "movie",
+    "title": "Casablanca",
+    "creator": "Michael Curtiz",
+    "confidence": 99,
+    "correct": true,
+    "correction": "",
+    "alternatives": []
+  }
+]
