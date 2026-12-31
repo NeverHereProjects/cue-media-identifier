@@ -263,6 +263,11 @@ async function enrichMovie(result) {
     result.trailerId = trailerId;
     result.trailerUrl = 'https://www.youtube.com/watch?v=' + trailerId;
   }
+  const fullMovieId = await findYouTubeId(((result.title || '') + ' ' + (result.creator || '') + ' full movie').trim());
+  if (fullMovieId && fullMovieId !== trailerId) {
+    result.fullMovieId = fullMovieId;
+    result.fullMovieUrl = 'https://www.youtube.com/watch?v=' + fullMovieId;
+  }
   return result;
 }
 
@@ -273,15 +278,23 @@ async function enrich(result) {
   } catch { return result; }
 }
 
-// Full-song playback (YouTube embed) is an Unlimited-only perk: withhold the
-// video ID from free responses and flag a locked teaser instead.
-function gateFullSong(result, unlimited) {
+// Full playback is Unlimited-only: full song (YouTube) and full movie
+// (YouTube) IDs are withheld from free responses, replaced by locked flags.
+// Free movie users still get the trailer; free song users keep the 30s preview.
+function gateMedia(result, unlimited) {
   const out = { ...result };
   const isUnlimited = unlimited !== undefined ? unlimited : Boolean(result.plan && result.plan.unlimited);
-  if (out.type === 'song' && !isUnlimited) {
-    out.fullLocked = Boolean(out.fullVideoId);
-    delete out.fullVideoId;
-    delete out.fullVideoUrl;
+  if (!isUnlimited) {
+    if (out.type === 'song') {
+      out.fullLocked = Boolean(out.fullVideoId);
+      delete out.fullVideoId;
+      delete out.fullVideoUrl;
+    }
+    if (out.type === 'movie' || out.type === 'tv') {
+      out.fullMovieLocked = Boolean(out.fullMovieId);
+      delete out.fullMovieId;
+      delete out.fullMovieUrl;
+    }
   }
   return out;
 }
@@ -414,7 +427,7 @@ const server = http.createServer(async (req, res) => {
       if (aiCache.has(key)) {
         const cached = aiCache.get(key);
         const currentPlan = billing.planStatus(userId);
-        return sendJson(res, 200, gateFullSong(
+        return sendJson(res, 200, gateMedia(
           { ...cached, fromCache: true, feedbackUsed: fb.used, plan: currentPlan },
           currentPlan.unlimited
         ));
@@ -504,7 +517,7 @@ const server = http.createServer(async (req, res) => {
         aiCache.set(key, result);
         if (aiCache.size > 200) aiCache.delete(aiCache.keys().next().value);
       }
-      return sendJson(res, 200, gateFullSong(result, result.plan.unlimited));
+      return sendJson(res, 200, gateMedia(result, result.plan.unlimited));
     }
 
     // -------------------- Plans & payments (Stripe) --------------------
@@ -618,7 +631,7 @@ const server = http.createServer(async (req, res) => {
       result.query = transcript ? 'Heard: "' + transcript.slice(0, 140) + '"' : 'Audio clip (Listen)';
       billing.recordUsage(userId);
       result.plan = billing.planStatus(userId);
-      return sendJson(res, 200, gateFullSong(result, result.plan.unlimited));
+      return sendJson(res, 200, gateMedia(result, result.plan.unlimited));
     }
 
     // -------------------- Feedback loop (GitHub-backed) --------------------

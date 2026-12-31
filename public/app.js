@@ -717,21 +717,47 @@
       return;
     }
 
-    // Movies / TV: point straight to the FULL movie (official stores) — no trailer.
-    $('mediaPlayerTitle').textContent = 'WATCH FULL MOVIE';
+    // Movies / TV: Free = trailer; Unlimited = full movie on YouTube (+ official stores).
     $('mediaPlayerSub').textContent = d.title + (d.year ? ' (' + d.year + ')' : '');
-    trailerBtn.hidden = false;
-    trailerBtn.href = links.youtubeMovies || links.youtube || '#';
-    trailerBtn.textContent = 'Watch full movie';
-    downloadBtn.hidden = false;
-    downloadBtn.href = links.appleTv || links.youtubeMovies || '#';
-    downloadBtn.textContent = 'Apple TV';
-    if (storeBtn) {
-      storeBtn.hidden = false;
-      storeBtn.href = links.amazon || '#';
-      storeBtn.textContent = 'Amazon';
+    if (unlimited && d.fullMovieId) {
+      $('mediaPlayerTitle').textContent = 'WATCH FULL MOVIE';
+      playBtn.hidden = false;
+      playBtn.textContent = 'Play full movie';
+      playBtn.onclick = () => embedVideo(d.fullMovieId);
+      trailerBtn.hidden = false;
+      trailerBtn.href = d.fullMovieUrl || links.youtubeMovies || links.youtube || '#';
+      trailerBtn.textContent = 'Watch on YouTube';
+      downloadBtn.hidden = false;
+      downloadBtn.href = links.appleTv || '#';
+      downloadBtn.textContent = 'Apple TV';
+      if (storeBtn) { storeBtn.hidden = false; storeBtn.href = links.amazon || '#'; storeBtn.textContent = 'Amazon'; }
+      note.textContent = 'Unlimited: watch the full movie in-app above or on YouTube / official stores.';
+    } else if (d.trailerId) {
+      $('mediaPlayerTitle').textContent = 'TRAILER';
+      playBtn.hidden = false;
+      playBtn.textContent = 'Play trailer';
+      playBtn.onclick = () => embedVideo(d.trailerId);
+      trailerBtn.hidden = false;
+      trailerBtn.href = d.trailerUrl || links.youtube || '#';
+      trailerBtn.textContent = 'Open trailer on YouTube';
+      downloadBtn.hidden = false;
+      downloadBtn.href = links.appleTv || '#';
+      downloadBtn.textContent = 'Apple TV (full movie)';
+      if (storeBtn) { storeBtn.hidden = false; storeBtn.href = links.amazon || '#'; storeBtn.textContent = 'Amazon (full movie)'; }
+      note.textContent = d.fullMovieLocked
+        ? 'Free plan shows the trailer. Unlimited unlocks the full movie on YouTube — tap Upgrade in the top bar.'
+        : 'Trailer above. The full movie is on Apple TV / Amazon / YouTube Movies (buttons above).';
+    } else {
+      $('mediaPlayerTitle').textContent = 'WATCH FULL MOVIE';
+      trailerBtn.hidden = false;
+      trailerBtn.href = links.youtubeMovies || links.youtube || '#';
+      trailerBtn.textContent = 'Watch full movie';
+      downloadBtn.hidden = false;
+      downloadBtn.href = links.appleTv || '#';
+      downloadBtn.textContent = 'Apple TV';
+      if (storeBtn) { storeBtn.hidden = false; storeBtn.href = links.amazon || '#'; storeBtn.textContent = 'Amazon'; }
+      note.textContent = 'Streams the full movie from official stores (YouTube Movies, Apple TV, Amazon) — CUE links you straight there and does not host movie files.';
     }
-    note.textContent = 'Watches the full movie on official stores (YouTube Movies, Apple TV, Amazon) — CUE links you straight there and does not host movie files.';
   }
 
   async function sendFeedback(correct, correction = '') {
