@@ -674,6 +674,18 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (pathname === '/api/game/score' && req.method === 'POST') {
+      const body = await readBody(req);
+      const outcome = game.submitScore({ nick: body.nick, artist: body.artist, score: body.score, correct: body.correct });
+      return sendJson(res, 200, { ok: true, ...outcome });
+    }
+
+    if (pathname === '/api/game/leaderboard' && req.method === 'GET') {
+      const artist = url.searchParams.get('artist');
+      if (artist) return sendJson(res, 200, game.getBoard(artist, url.searchParams.get('limit')));
+      return sendJson(res, 200, { boards: game.boardSummary() });
+    }
+
     if (pathname === '/api/game/check' && req.method === 'POST') {
       const body = await readBody(req);
       const outcome = game.checkAnswer(

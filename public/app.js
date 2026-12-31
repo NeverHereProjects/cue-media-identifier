@@ -860,6 +860,7 @@
   document.querySelectorAll('[data-gmode]').forEach(b => b.addEventListener('click', () => {
     clashMode = b.dataset.gmode;
     document.querySelectorAll('[data-gmode]').forEach(x => x.classList.toggle('active', x === b));
+    refreshSetupBoard();
   }));
   document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => {
     clashDiff = b.dataset.diff;
@@ -872,20 +873,42 @@
       return Array.isArray(arr) ? arr : [];
     } catch { return []; }
   }
-  function renderBoardInto(el, entries, highlightNick) {
+  function renderBoardInto(el, entries, highlightNick, highlightTs) {
     if (!el) return;
     el.innerHTML = '';
     entries.slice(0, 10).forEach(entry => {
       const li = document.createElement('li');
-      if (entry.nick === highlightNick) li.className = 'you';
+      const isYou = highlightTs != null ? entry.ts === highlightTs : entry.nick === highlightNick;
+      if (isYou) li.className = 'you';
       li.textContent = entry.nick + ' — ' + entry.score + ' pts';
       el.appendChild(li);
     });
   }
-  function refreshSetupBoard() {
-    const entries = getBoard().sort((a, b) => b.score - a.score);
-    $('leaderboard').hidden = !entries.length;
-    renderBoardInto($('boardList'), entries, null);
+  function currentBoardArtist() {
+    if (clashMode === 'clue') return 'Clue Quiz';
+    return clashArtist === 'All' ? 'Top Hits' : clashArtist;
+  }
+  async function refreshSetupBoard() {
+    const artist = currentBoardArtist();
+    const titleEl = $('boardTitle');
+    if (titleEl) titleEl.textContent = 'ONLINE LEADERBOARD — ' + artist.toUpperCase();
+    try {
+      const r = await apiFetch('/api/game/leaderboard?artist=' + encodeURIComponent(artist));
+      const d = await r.json();
+      if (!r.ok || !Array.isArray(d.entries)) throw new Error('bad board');
+      $('leaderboard').hidden = false;
+      renderBoardInto($('boardList'), d.entries, null);
+      if (!d.entries.length) {
+        const li = document.createElement('li');
+        li.textContent = 'No scores yet for ' + artist + ' — be the first!';
+        $('boardList').appendChild(li);
+      }
+    } catch {
+      // Offline fallback: device-local board
+      const entries = getBoard().sort((a, b) => b.score - a.score);
+      $('leaderboard').hidden = !entries.length;
+      renderBoardInto($('boardList'), entries, null);
+    }
   }
 
   async function loadArtists() {
@@ -903,6 +926,7 @@
         b.addEventListener('click', () => {
           clashArtist = name;
           wrap.querySelectorAll('.artist-chip').forEach(x => x.classList.toggle('active', x === b));
+          refreshSetupBoard();
         });
         wrap.appendChild(b);
       });
@@ -1104,6 +1128,25 @@
     $('clashEndLine').textContent = nick + ' — ' + game.score + ' points · ' + game.correctCount + '/' + CLASH_QUESTIONS +
       ' correct · best streak ' + game.bestStreak;
     renderBoardInto($('endBoardList'), board, nick);
+    // Submit to the online per-artist leaderboard, then re-render with the global board.
+    const boardArtist = currentBoardArtist();
+    const finalCorrect = game.correctCount;
+    const endTitle = $('endBoardTitle');
+    if (endTitle) endTitle.textContent = 'ONLINE LEADERBOARD — ' + boardArtist.toUpperCase();
+    (async () => {
+      try {
+        const r = await apiFetch('/api/game/score', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nick, artist: boardArtist, score: entry.score, correct: finalCorrect })
+        });
+        const d = await readJsonResponse(r);
+        if (r.ok && Array.isArray(d.board)) {
+          renderBoardInto($('endBoardList'), d.board, nick, d.entry && d.entry.ts);
+          if (d.rank) $('clashEndLine').textContent += ' · Rank #' + d.rank + ' for ' + boardArtist + '!';
+        }
+      } catch {}
+    })();
     refreshSetupBoard();
     game = null;
   }
