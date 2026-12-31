@@ -2,7 +2,7 @@
 
 CUE is an installable **PWA** (Progressive Web App), so you can use it as a full-screen Android app today without building an APK:
 
-1. Open CUE in **Chrome on Android** — either the public URL `https://fuzzy-wings-battle-qb6h.loca.lt` (enter `154.163.187.43` on the localtunnel warning page once) or, on the same Wi-Fi, `http://192.168.250.8:8790` (no warning page).
+1. Open CUE in **Chrome on Android** — either the public URL `https://quick-lights-fry-yckx.loca.lt` (enter `154.163.187.43` on the localtunnel warning page once) or, on the same Wi-Fi, `http://192.168.250.8:8790` (no warning page).
 2. Tap the **⋮ menu → Install app** (or "Add to Home screen").
 3. Launch **CUE** from your app drawer — it runs full-screen with its own icon, offline app shell, and the same AI identification backend.
 
