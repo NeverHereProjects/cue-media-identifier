@@ -494,7 +494,7 @@ const server = http.createServer(async (req, res) => {
             error: checkout.reason,
             setup: [
               'Create a Stripe account at dashboard.stripe.com and add your bank account for payouts.',
-              'Create a recurring price (e.g. $4.99/month) for "CUE Unlimited" and copy its price_... ID.',
+              'Create a recurring price (e.g. $10/month) for "CUE Unlimited" and copy its price_... ID.',
               'Set STRIPE_SECRET_KEY, STRIPE_PRICE_ID on this server (Render: Environment variables).',
               'Add a webhook endpoint pointing to https://www.cue.find.io/api/stripe/webhook for checkout.session.completed and customer.subscription.* events, and set STRIPE_WEBHOOK_SECRET.'
             ]

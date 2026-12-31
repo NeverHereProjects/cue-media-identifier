@@ -5,7 +5,7 @@
 | Plan | Price | Limit | How it's enforced |
 | --- | --- | --- | --- |
 | **Free** | $0 | **15 AI searches per day** (per browser/device, resets midnight UTC) | Server counts fresh AI identifications in `data/usage.json`; the 16th returns `429 LIMIT_REACHED` and the app shows the upgrade dialog. Cached answers and saved user corrections cost no AI call, so they don't consume the allowance. The game never counts. |
-| **Unlimited** | **$4.99/month** (configurable) | Unlimited searches | Server checks `data/entitlements.json`; set automatically by Stripe webhook after payment. |
+| **Unlimited** | **$10/month** (configurable) | Unlimited searches | Server checks `data/entitlements.json`; set automatically by Stripe webhook after payment. |
 
 Change the allowance with `FREE_DAILY_LIMIT` (default `15`) and the displayed price with `UNLIMITED_PRICE_LABEL`.
 
@@ -22,7 +22,7 @@ Change the allowance with `FREE_DAILY_LIMIT` (default `15`) and the displayed pr
 You receive payouts from **Stripe**, not directly from users' cards:
 
 1. Create a free account at [dashboard.stripe.com](https://dashboard.stripe.com) and complete activation (identity + **bank account** — payouts go there).
-2. Stripe collects each payment, deducts its fee (US cards: **2.9% + $0.30** per successful charge; e.g. on $4.99 you keep ≈ $4.55 before any other costs), and holds the balance in your Stripe account.
+2. Stripe collects each payment, deducts its fee (US cards: **2.9% + $0.30** per successful charge; e.g. on $10 you keep ≈ $9.41 (fee ≈ $0.59) before any other costs), and holds the balance in your Stripe account.
 3. Stripe pays the balance out to your bank account on its payout schedule (typically **2–7 days** after the charge; new accounts start at 7 days, then shorten). You can also trigger manual payouts anytime in Dashboard → Payouts.
 4. Dashboard → Payments / Payouts shows every payment, fee, and payout. Subscription renewals repeat monthly automatically.
 
@@ -30,7 +30,7 @@ You receive payouts from **Stripe**, not directly from users' cards:
 
 ## One-time setup (after you create your Stripe account)
 
-1. **Create the product/price:** Dashboard → Product catalog → Add product “CUE Unlimited” → recurring **$4.99/month** → copy the `price_…` ID.
+1. **Create the product/price:** Dashboard → Product catalog → Add product “CUE Unlimited” → recurring **$10/month** → copy the `price_…` ID.
 2. **API key:** Dashboard → Developers → API keys → copy a **secret key** (`sk_test_…` for testing, `sk_live_…` to go live).
 3. **Webhook:** Dashboard → Developers → Webhooks → Add endpoint:
    - URL: `https://www.cue.find.io/api/stripe/webhook`

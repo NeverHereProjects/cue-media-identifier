@@ -21,7 +21,7 @@ services:
       - key: FREE_DAILY_LIMIT
         value: "15"
       - key: UNLIMITED_PRICE_LABEL
-        value: $4.99/month
+        value: $10/month
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_PRICE_ID

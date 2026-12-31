@@ -8,7 +8,7 @@ Every answer asks **“Was this the right answer?”** — Yes/No + an optional 
 
 **CUE CLASH** is a Meloclash-style music blind test: nickname → pick an artist → 10-second audio previews (real iTunes previews), 10s timer, speed + streak scoring, 10 questions/game, local leaderboard. A text-clue quiz mode is included too.
 
-**Plans:** Free = 15 AI searches/day. **Unlimited = $4.99/month** via Stripe Checkout — see `BILLING.md` for how payments and payouts to your bank account work.
+**Plans:** Free = 15 AI searches/day. **Unlimited = $10/month** via Stripe Checkout — see `BILLING.md` for how payments and payouts to your bank account work.
 
 **Intended production URL:** **https://www.cue.find.io** (cloud-hosted, PC-independent — see `CLOUD-DEPLOY.md`).
 
@@ -64,6 +64,6 @@ Open the hosted URL in Chrome on Android → **⋮ → Install app**. See `andro
 
 - Identifies **songs, movies, and TV series** from text clues: lyrics, quotes, plots, characters, artist/director hints, melody descriptions, filenames.
 - Every result includes a **“Why this match?”** explanation + evidence, and a **Was this right?** feedback prompt whose corrections (saved to GitHub) improve later answers.
-- **Plans:** Free allows 15 fresh AI searches/day (game + cached/corrected answers are free); Unlimited ($4.99/month, Stripe) removes the cap. See `BILLING.md`.
+- **Plans:** Free allows 15 fresh AI searches/day (game + cached/corrected answers are free); Unlimited ($10/month, Stripe) removes the cap. See `BILLING.md`.
 - **Does not** do audio fingerprinting (Shazam-style) from mic/file uploads; use Chrome's dictation button to speak your clue as text. (The game plays catalog previews — it doesn't listen to you.)
 - The temporary tunnel URL depends on this PC; **https://www.cue.find.io** will not, once deployed to a cloud host with an AI API key and DNS configured. See `CLOUD-DEPLOY.md`.
