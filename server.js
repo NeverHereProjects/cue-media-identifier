@@ -293,6 +293,8 @@ function buildLinks(result) {
   return {
     youtube: 'https://www.youtube.com/results?search_query=' + q,
     youtubeMovies: 'https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' full movie').trim()),
+    appleTv: 'https://tv.apple.com/search?term=' + encodeURIComponent(title),
+    amazon: 'https://www.amazon.com/s?k=' + encodeURIComponent((title + ' movie').trim()),
     spotify: 'https://open.spotify.com/search/' + q,
     wikipedia: 'https://en.wikipedia.org/w/index.php?search=' + q,
     imdb: 'https://www.imdb.com/find/?q=' + encodeURIComponent(title),

@@ -594,12 +594,17 @@
     actions.innerHTML = '';
     if (d.found) {
       const song = d.type === 'song';
-      actions.innerHTML = [
-        linkButton(song ? 'Listen on YouTube' : 'Watch trailer', links.youtube),
-        linkButton(song ? 'Apple Music' : 'Wikipedia', song ? (d.catalog && d.catalog.url || links.itunes) : (d.catalog && d.catalog.url || links.wikipedia)),
-        linkButton(song ? 'Wikipedia' : 'IMDb', song ? links.wikipedia : links.imdb),
+      actions.innerHTML = (song ? [
+        linkButton('Listen on YouTube', links.youtube),
+        linkButton('Apple Music', (d.catalog && d.catalog.url) || links.itunes),
+        linkButton('Wikipedia', links.wikipedia)
+      ] : [
+        linkButton('Watch full movie', links.youtubeMovies || links.youtube),
+        linkButton('Apple TV', links.appleTv || links.wikipedia),
+        linkButton('IMDb', links.imdb)
+      ]).concat([
         `<button type="button" class="action-link" id="copyBtn">Copy answer</button>`
-      ].join('');
+      ]).join('');
       const copyBtn = $('copyBtn');
       if (copyBtn) copyBtn.addEventListener('click', async () => {
         const text = `${d.title}${credit ? ' (' + credit + ')' : ''} — identified by CUE`;
@@ -650,6 +655,7 @@
     const playBtn = $('mediaPlayBtn');
     const downloadBtn = $('mediaDownloadBtn');
     const trailerBtn = $('mediaTrailerBtn');
+    const storeBtn = $('mediaStoreBtn');
     const note = $('mediaNote');
 
     try { audio.pause(); } catch {}
@@ -664,6 +670,7 @@
     downloadBtn.removeAttribute('href');
     trailerBtn.hidden = true;
     trailerBtn.removeAttribute('href');
+    if (storeBtn) { storeBtn.hidden = true; storeBtn.removeAttribute('href'); }
     note.textContent = '';
 
     if (!d.found) { wrap.hidden = true; return; }
@@ -710,29 +717,21 @@
       return;
     }
 
-    // Movies / TV: playable trailer (YouTube embed)
-    $('mediaPlayerTitle').textContent = 'WATCH TRAILER';
+    // Movies / TV: point straight to the FULL movie (official stores) — no trailer.
+    $('mediaPlayerTitle').textContent = 'WATCH FULL MOVIE';
     $('mediaPlayerSub').textContent = d.title + (d.year ? ' (' + d.year + ')' : '');
-    if (d.trailerId) {
-      playBtn.hidden = false;
-      playBtn.textContent = 'Play trailer';
-      playBtn.onclick = () => embedVideo(d.trailerId);
-      downloadBtn.hidden = false;
-      downloadBtn.href = d.trailerUrl || links.youtube || '#';
-      downloadBtn.textContent = 'Open trailer on YouTube';
-      note.textContent = 'Trailer streams from YouTube inside the player.';
-      if (unlimited) {
-        trailerBtn.hidden = false;
-        trailerBtn.href = links.youtubeMovies || links.youtube || '#';
-        trailerBtn.textContent = 'Watch full movie — official stores';
-        note.textContent += ' Unlimited members also get one-tap links to the full movie on official stores.';
-      }
-    } else {
-      trailerBtn.hidden = false;
-      trailerBtn.href = links.youtube || '#';
-      trailerBtn.textContent = 'Find trailer on YouTube';
-      note.textContent = 'No embeddable trailer was found automatically — tap above to search YouTube for the official trailer.';
+    trailerBtn.hidden = false;
+    trailerBtn.href = links.youtubeMovies || links.youtube || '#';
+    trailerBtn.textContent = 'Watch full movie';
+    downloadBtn.hidden = false;
+    downloadBtn.href = links.appleTv || links.youtubeMovies || '#';
+    downloadBtn.textContent = 'Apple TV';
+    if (storeBtn) {
+      storeBtn.hidden = false;
+      storeBtn.href = links.amazon || '#';
+      storeBtn.textContent = 'Amazon';
     }
+    note.textContent = 'Watches the full movie on official stores (YouTube Movies, Apple TV, Amazon) — CUE links you straight there and does not host movie files.';
   }
 
   async function sendFeedback(correct, correction = '') {
