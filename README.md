@@ -31,7 +31,7 @@ Every answer asks **“Was this the right answer?”** — Yes/No + an optional 
 
 ## Current URLs (until cloud deploy is completed)
 
-- Temporary public preview (requires this PC): **https://strong-islands-dig-kwsw.loca.lt** — on the localtunnel warning page enter `154.163.187.43` and Continue.
+- Temporary public preview (requires this PC): **https://rare-pets-create-k4q9.loca.lt** — on the localtunnel warning page enter `154.163.187.43` and Continue.
 - Same-Wi-Fi (best for Android, no warning page): **http://10.44.194.8:8790**
 - Local: **http://localhost:8790**
 
