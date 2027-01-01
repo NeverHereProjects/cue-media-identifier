@@ -182,7 +182,14 @@ function similarity(a, b) {
 async function enrichSong(result) {
   const term = (result.searchTerm || result.title).trim();
   if (!term) return result;
-  const data = await fetchJson('https://itunes.apple.com/search?media=music&entity=song&limit=5&term=' + encodeURIComponent(term));
+  const [data, fullId] = await Promise.all([
+    fetchJson('https://itunes.apple.com/search?media=music&entity=song&limit=5&term=' + encodeURIComponent(term)),
+    findYouTubeId((result.title || '') + ' ' + (result.creator || '') + ' official audio')
+  ]);
+  if (fullId) {
+    result.fullVideoId = fullId;
+    result.fullVideoUrl = 'https://www.youtube.com/watch?v=' + fullId;
+  }
   const items = (data && data.results) || [];
   if (!items.length) return result;
   const best = items
@@ -197,18 +204,17 @@ async function enrichSong(result) {
     preview: best.previewUrl
   };
   result.previewUrl = best.previewUrl || '';
-  const fullId = await findYouTubeId((result.title || '') + ' ' + (result.creator || '') + ' official audio');
-  if (fullId) {
-    result.fullVideoId = fullId;
-    result.fullVideoUrl = 'https://www.youtube.com/watch?v=' + fullId;
-  }
   return result;
 }
 
+const ytIdCache = new Map();
 async function findYouTubeId(query) {
+  const cacheKey = String(query || '').trim().toLowerCase();
+  if (ytIdCache.has(cacheKey)) return ytIdCache.get(cacheKey);
+  let result = null;
   const q = encodeURIComponent(String(query || '').trim());
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
     const r = await fetch('https://www.youtube.com/results?search_query=' + q, {
       signal: controller.signal,
@@ -217,13 +223,17 @@ async function findYouTubeId(query) {
         'Accept-Language': 'en-US,en;q=0.9'
       }
     });
-    if (!r.ok) return null;
-    const html = await r.text();
-    const ids = [...html.matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)].map(m => m[1]);
-    const unique = [...new Set(ids)];
-    return unique.length ? unique[0] : null;
-  } catch { return null; }
+    if (r.ok) {
+      const html = await r.text();
+      const ids = [...html.matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)].map(m => m[1]);
+      const unique = [...new Set(ids)];
+      result = unique.length ? unique[0] : null;
+    }
+  } catch { result = null; }
   finally { clearTimeout(timer); }
+  if (ytIdCache.size > 500) ytIdCache.delete(ytIdCache.keys().next().value);
+  ytIdCache.set(cacheKey, result);
+  return result;
 }
 
 async function findTrailer(result) {
@@ -282,12 +292,14 @@ async function enrichMovie(result) {
     url: best.contenturls && best.contenturls.desktop ? best.contenturls.desktop
       : 'https://en.wikipedia.org/wiki/' + encodeURIComponent(best.title.replace(/ /g, '_'))
   };
-  const trailerId = await findTrailer(result);
+  const [trailerId, fullMovieId] = await Promise.all([
+    findTrailer(result),
+    findYouTubeId(((result.title || '') + ' ' + (result.creator || '') + ' full movie').trim())
+  ]);
   if (trailerId) {
     result.trailerId = trailerId;
     result.trailerUrl = 'https://www.youtube.com/watch?v=' + trailerId;
   }
-  const fullMovieId = await findYouTubeId(((result.title || '') + ' ' + (result.creator || '') + ' full movie').trim());
   if (fullMovieId && fullMovieId !== trailerId) {
     result.fullMovieId = fullMovieId;
     result.fullMovieUrl = 'https://www.youtube.com/watch?v=' + fullMovieId;
