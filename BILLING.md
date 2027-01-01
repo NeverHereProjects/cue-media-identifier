@@ -1,55 +1,47 @@
-# CUE billing — Free (15/day) + Unlimited, and how you get paid
+# CUE billing — Free (15/day) + Unlimited ($10/month), and how you get paid
 
 ## The plans
 
 | Plan | Price | Limit | How it's enforced |
 | --- | --- | --- | --- |
-| **Free** | $0 | **15 AI searches per day** (per browser/device, resets midnight UTC) | Server counts fresh AI identifications in `data/usage.json`; the 16th returns `429 LIMIT_REACHED` and the app shows the upgrade dialog. Cached answers and saved user corrections cost no AI call, so they don't consume the allowance. The game never counts. |
-| **Unlimited** | **$10/month** (configurable) | Unlimited searches | Server checks `data/entitlements.json`; set automatically by Stripe webhook after payment. |
+| **Free** | $0 | **15 AI searches per day** (per account if logged in, otherwise per device; resets midnight UTC) | Server counts fresh AI identifications/Listens in `data/usage.json`; the 16th returns `429 LIMIT_REACHED` and the app shows the upgrade dialog. Cached answers, saved corrections, and the game don't consume the allowance. |
+| **Unlimited** | **$10/month** | Unlimited searches + full-song/full-movie playback | Server checks `data/entitlements.json`; set automatically by the payment webhook after checkout. Logged-in users keep their plan on every device. |
 
-Change the allowance with `FREE_DAILY_LIMIT` (default `15`) and the displayed price with `UNLIMITED_PRICE_LABEL`.
+Change the allowance with `FREE_DAILY_LIMIT` (default `15`) and the displayed price with `UNLIMITED_PRICE_LABEL` (default `$10/month`).
 
-## How a payment flows
+## Payments: Lemon Squeezy (primary)
 
-1. User clicks **Upgrade** → the app calls `POST /api/checkout` with its anonymous device ID (`X-CUE-USER`, stored in localStorage).
-2. The server creates a **Stripe Checkout session** (`lib/billing.js`, zero-dependency REST call) for the recurring Unlimited price and returns the hosted checkout URL.
-3. The user pays on **Stripe's page** — card, Apple Pay / Google Pay where available. **Your server never sees or stores card numbers.**
-4. Stripe sends a signed webhook (`checkout.session.completed`) to `POST /api/stripe/webhook`. The server verifies the signature (HMAC, `STRIPE_WEBHOOK_SECRET`), grants Unlimited to that device ID, and the user is instantly unlimited.
-5. Renewals, failed payments, cancellations come back as `customer.subscription.updated/deleted` webhooks, which update/revoke the entitlement automatically. Users manage/cancel via the Stripe customer portal link (enable it in Stripe Dashboard → Billing → Customer portal).
+Stripe standard accounts aren't available in every country, so CUE uses **Lemon Squeezy** when configured — it sells worldwide, handles global tax/VAT as merchant of record, and pays out to your bank or PayPal. (Stripe Checkout code is still in `lib/billing.js` and takes effect if `STRIPE_SECRET_KEY` + `STRIPE_PRICE_ID` are set instead.)
 
-## How YOU receive the money
+### Flow
 
-You receive payouts from **Stripe**, not directly from users' cards:
+1. User clicks **Upgrade** → `POST /api/checkout` → server returns the Lemon Squeezy hosted checkout URL with `checkout[custom][user_id]` set to their account/device ID.
+2. User pays on Lemon Squeezy's page (card, PayPal, Apple Pay/Google Pay where available). **Your server never sees card numbers.**
+3. Lemon Squeezy sends a signed webhook (`order_created` / `subscription_created`) to `POST /api/lemonsqueezy/webhook`. The server verifies the HMAC signature, grants Unlimited, and the user is instantly unlimited on every device where they're logged in.
+4. Renewals/cancellations arrive as `subscription_updated` / `subscription_cancelled` / `subscription_expired` and update or revoke access automatically.
 
-1. Create a free account at [dashboard.stripe.com](https://dashboard.stripe.com) and complete activation (identity + **bank account** — payouts go there).
-2. Stripe collects each payment, deducts its fee (US cards: **2.9% + $0.30** per successful charge; e.g. on $10 you keep ≈ $9.41 (fee ≈ $0.59) before any other costs), and holds the balance in your Stripe account.
-3. Stripe pays the balance out to your bank account on its payout schedule (typically **2–7 days** after the charge; new accounts start at 7 days, then shorten). You can also trigger manual payouts anytime in Dashboard → Payouts.
-4. Dashboard → Payments / Payouts shows every payment, fee, and payout. Subscription renewals repeat monthly automatically.
+### One-time setup
 
-> Taxes/VAT: with plain Stripe you are the merchant of record and responsible for sales tax/VAT where applicable. If you want Stripe-like simplicity with taxes handled for you, consider Lemon Squeezy or Paddle instead — the app flow is the same (checkout + webhook), only `lib/billing.js` changes.
-
-## One-time setup (after you create your Stripe account)
-
-1. **Create the product/price:** Dashboard → Product catalog → Add product “CUE Unlimited” → recurring **$10/month** → copy the `price_…` ID.
-2. **API key:** Dashboard → Developers → API keys → copy a **secret key** (`sk_test_…` for testing, `sk_live_…` to go live).
-3. **Webhook:** Dashboard → Developers → Webhooks → Add endpoint:
-   - URL: `https://www.cue.find.io/api/stripe/webhook`
-   - Events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`
-   - Copy the signing secret (`whsec_…`).
-4. **Set env vars on the host** (Render: Environment; locally: `.env`):
+1. Create an account at [lemonsqueezy.com](https://www.lemonsqueezy.com) and add your **bank account or PayPal** for payouts (Settings → Payouts).
+2. **Products → New product:** `CUE Unlimited`, add a **subscription variant at $10/month**, save, and copy its **checkout (buy) link** (`https://buy.lemonsqueezy.com/checkout/buy/…`).
+3. **Settings → Webhooks → Create webhook:**
+   - URL: `https://cue-media-identifier.onrender.com/api/lemonsqueezy/webhook` (change to `https://www.cue.find.io/api/lemonsqueezy/webhook` once the custom domain is live)
+   - Events: `order_created`, `subscription_created`, `subscription_updated`, `subscription_cancelled`, `subscription_expired`, `subscription_resumed`
+   - Copy the **signing secret**.
+4. In **Render → cue-media-identifier → Environment**, add:
    ```
-   STRIPE_SECRET_KEY=sk_live_...
-   STRIPE_PRICE_ID=price_...
-   STRIPE_WEBHOOK_SECRET=whsec_...
-   FREE_DAILY_LIMIT=15
+   LEMONSQUEEZY_CHECKOUT_URL=https://buy.lemonsqueezy.com/checkout/buy/…
+   LEMONSQUEEZY_WEBHOOK_SECRET=…
    ```
-   (`render.yaml` already lists these as `sync: false` prompts.)
-5. Test first with test keys + a test card (`4242 4242 4242 4242`, any future date/CVC) on a preview deploy, verify `/api/plan` flips to `unlimited`, then switch to live keys.
+   Save (auto-redeploys). `/api/health` will then show `billingConfigured: true`.
+5. **Test:** turn on Lemon Squeezy test mode, buy with test card `4242 4242 4242 4242` (confirm the plan pill flips to UNLIMITED and the webhook shows 200 in Settings → Webhooks → deliveries), then go live with a real purchase + refund.
 
-Until these are set, the app still works: Upgrade buttons show exactly these setup steps, and the free 15/day limit is enforced.
+### How YOU receive the money
 
-## Caveats
+Lemon Squeezy collects each $10 payment, deducts its fee (**5% + $0.50 ≈ $1.00**, so you keep ≈ **$9.00**), and pays the balance to your bank/PayPal on its payout schedule (see Payouts settings; every transaction is visible in the dashboard). Renewals repeat monthly; cancellations revoke access automatically. Taxes/VAT on sales are handled by Lemon Squeezy as merchant of record.
 
-- Free allowance is per **device ID** (plus IP fallback). Clearing browser storage or switching browsers resets it — acceptable for a free tier; accounts are the fix if abuse appears.
-- `data/usage.json` / `data/entitlements.json` on a host with an ephemeral filesystem (Render free) **reset on redeploy/restart**. Use a persistent disk or a small DB before charging real money.
-- GitHub feedback storage works the same way: set `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO` and ratings append to `.cue/feedback.json` in your repo (see README).
+## Accounts, backup, and data caveats
+
+- **Login** (email + password, scrypt-hashed) ties the plan, usage counter, search history, and leaderboard identity to the account automatically.
+- `data/usage.json`, `data/entitlements.json`, `data/users.json`, `data/leaderboard.json` live on the server's filesystem. On Render's **free tier that filesystem resets on redeploy/restart** — use a persistent disk (or external DB) before relying on saved accounts/plans for paying users.
+- Free allowance identity when logged out is per device ID (localStorage), then IP fallback.
