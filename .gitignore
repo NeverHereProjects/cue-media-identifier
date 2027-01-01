@@ -5,5 +5,8 @@ node_modules/
 .DS_Store
 desktop/Start-Desktop-App.bat.user
 dist/
+artifacts-mac/
+artifacts-linux/
+artifacts-win/
 *.keystore
 keystore.properties
