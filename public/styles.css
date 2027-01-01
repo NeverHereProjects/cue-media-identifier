@@ -193,6 +193,10 @@ textarea:focus{border-color:rgba(216,195,154,.55)}
 .media-play-btn:hover{background:#e8d6b2}
 .media-note{font-size:12px;line-height:1.7;color:#8a837a;margin:12px 0 0}
 
+/* ---- Account / auth ---- */
+.auth-field{display:block;font-size:10px;letter-spacing:.22em;font-weight:600;color:var(--muted);margin-bottom:14px;text-align:left}
+.auth-field .clash-input{margin-top:8px;font-weight:400;letter-spacing:normal;text-transform:none}
+
 /* ---- Listen modal (Shazam-style mic capture) ---- */
 .listen-card{text-align:center}
 .listen-ring{width:110px;height:110px;margin:6px auto 20px;border:2px solid rgba(216,195,154,.5);border-radius:50%;

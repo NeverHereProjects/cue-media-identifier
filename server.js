@@ -12,11 +12,28 @@ const { askAI, askAIAudio, info: aiInfo, queueLength, activeCount } = require('.
 const feedback = require('./lib/feedback');
 const game = require('./lib/game');
 const billing = require('./lib/billing');
+const auth = require('./lib/auth');
 
 const PORT = Number(process.env.PORT || process.env.PORT_NUMBER || 8790);
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_QUERY = 1800;
+
+// Logged-in users act under their account ID (plan/history follow them across
+// devices); anonymous users fall back to the device ID / IP identity.
+function resolveUserId(req, bodyUser) {
+  const u = auth.userFromRequest(req);
+  return u ? 'acct:' + u.id : billing.userIdFor(req, bodyUser);
+}
+function setSessionCookie(req, res, token) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket && req.socket.encrypted);
+  const maxAge = Math.floor(auth.SESSION_MS / 1000);
+  res.setHeader('Set-Cookie', 'cue_session=' + encodeURIComponent(token) + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + maxAge + (secure ? '; Secure' : ''));
+}
+function clearSessionCookie(req, res) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket && req.socket.encrypted);
+  res.setHeader('Set-Cookie', 'cue_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : ''));
+}
 
 // -------------------- Helpers --------------------
 function stripAnsi(s) {
@@ -421,7 +438,7 @@ const server = http.createServer(async (req, res) => {
       if (!query) return sendJson(res, 400, { error: 'Enter lyrics, a quote, or a description first.' });
       if (query.length > MAX_QUERY) return sendJson(res, 400, { error: 'Clue is too long (max ' + MAX_QUERY + ' characters).' });
 
-      const userId = billing.userIdFor(req, body.userId);
+      const userId = resolveUserId(req, body.userId);
       const fb = await feedback.contextFor(query, kind);
       const key = kind + ':' + normalizeQuery(query) + ':' + fbKey(fb);
       if (aiCache.has(key)) {
@@ -520,9 +537,51 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, gateMedia(result, result.plan.unlimited));
     }
 
-    // -------------------- Plans & payments (Stripe) --------------------
+    // -------------------- Accounts (login / backup & restore) --------------------
+    if (pathname === '/api/auth/register' && req.method === 'POST') {
+      if (!auth.authRateOk(req)) return sendJson(res, 429, { error: 'Too many attempts — wait a minute and try again.' });
+      const body = await readBody(req);
+      const out = auth.registerUser(body.email, body.password, body.nick);
+      if (out.error) return sendJson(res, out.status || 400, { error: out.error });
+      const token = auth.createSession(out.user.id);
+      setSessionCookie(req, res, token);
+      return sendJson(res, 200, { ok: true, user: auth.publicUser(out.user), history: out.user.history || [] });
+    }
+
+    if (pathname === '/api/auth/login' && req.method === 'POST') {
+      if (!auth.authRateOk(req)) return sendJson(res, 429, { error: 'Too many attempts — wait a minute and try again.' });
+      const body = await readBody(req);
+      const out = auth.loginUser(body.email, body.password);
+      if (out.error) return sendJson(res, out.status || 401, { error: out.error });
+      const token = auth.createSession(out.user.id);
+      setSessionCookie(req, res, token);
+      return sendJson(res, 200, { ok: true, user: auth.publicUser(out.user), history: out.user.history || [] });
+    }
+
+    if (pathname === '/api/auth/logout' && req.method === 'POST') {
+      auth.destroySession(auth.tokenFromRequest(req));
+      clearSessionCookie(req, res);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/auth/me' && req.method === 'GET') {
+      const u = auth.userFromRequest(req);
+      if (!u) return sendJson(res, 401, { user: null });
+      return sendJson(res, 200, { user: auth.publicUser(u), history: u.history || [] });
+    }
+
+    if (pathname === '/api/me/history' && req.method === 'POST') {
+      const u = auth.userFromRequest(req);
+      if (!u) return sendJson(res, 401, { error: 'Log in first.' });
+      const body = await readBody(req);
+      const history = auth.appendHistory(u.id, body.entry || body);
+      if (!history) return sendJson(res, 400, { error: 'Missing history entry.' });
+      return sendJson(res, 200, { ok: true, history });
+    }
+
+    // -------------------- Plans & payments (Stripe / Lemon Squeezy) --------------------
     if (pathname === '/api/plan' && req.method === 'GET') {
-      const userId = billing.userIdFor(req, url.searchParams.get('userId'));
+      const userId = resolveUserId(req, url.searchParams.get('userId'));
       return sendJson(res, 200, { ...billing.planStatus(userId), plans: billing.plans() });
     }
 
@@ -532,7 +591,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/checkout' && req.method === 'POST') {
       const body = await readBody(req);
-      const userId = billing.userIdFor(req, body.userId);
+      const userId = resolveUserId(req, body.userId);
       const origin = String(body.origin || req.headers.origin || '').slice(0, 200);
       try {
         const checkout = await billing.createCheckoutSession({ userId, email: String(body.email || ''), origin });
@@ -541,10 +600,10 @@ const server = http.createServer(async (req, res) => {
             configured: false,
             error: checkout.reason,
             setup: [
-              'Create a Stripe account at dashboard.stripe.com and add your bank account for payouts.',
-              'Create a recurring price (e.g. $10/month) for "CUE Unlimited" and copy its price_... ID.',
-              'Set STRIPE_SECRET_KEY, STRIPE_PRICE_ID on this server (Render: Environment variables).',
-              'Add a webhook endpoint pointing to https://www.cue.find.io/api/stripe/webhook for checkout.session.completed and customer.subscription.* events, and set STRIPE_WEBHOOK_SECRET.'
+              'Create a Lemon Squeezy account at lemonsqueezy.com and add your bank or PayPal for payouts.',
+              'Create product "CUE Unlimited" with a $10/month subscription variant and copy its checkout (buy) link.',
+              'Set LEMONSQUEEZY_CHECKOUT_URL and LEMONSQUEEZY_WEBHOOK_SECRET on this server (Render: Environment variables).',
+              'Add a webhook in Lemon Squeezy (Settings → Webhooks) pointing to https://www.cue.find.io/api/lemonsqueezy/webhook with events order_created, subscription_created, subscription_updated, subscription_cancelled.'
             ]
           });
         }
@@ -564,6 +623,17 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { received: true, ...outcome });
     }
 
+    if (pathname === '/api/lemonsqueezy/webhook' && req.method === 'POST') {
+      const raw = await readRawBody(req);
+      if (!billing.verifyLsSignature(raw, req.headers['x-signature'])) {
+        return sendJson(res, 400, { error: 'Invalid webhook signature' });
+      }
+      let event;
+      try { event = JSON.parse(raw); } catch { return sendJson(res, 400, { error: 'Invalid JSON' }); }
+      const outcome = await billing.handleLsWebhookEvent(event);
+      return sendJson(res, 200, { received: true, ...outcome });
+    }
+
     // -------------------- Listen: identify from a mic clip (Shazam-style) --------------------
     if (pathname === '/api/listen' && req.method === 'POST') {
       const body = await readBody(req, 6 * 1024 * 1024);
@@ -579,7 +649,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'Only audio clips are supported.' });
       }
 
-      const userId = billing.userIdFor(req, body.userId);
+      const userId = resolveUserId(req, body.userId);
       const planNow = billing.planStatus(userId);
       if (!planNow.unlimited && planNow.remainingToday <= 0) {
         return sendJson(res, 429, {
@@ -676,7 +746,14 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/game/score' && req.method === 'POST') {
       const body = await readBody(req);
-      const outcome = game.submitScore({ nick: body.nick, artist: body.artist, score: body.score, correct: body.correct });
+      const acctUser = auth.userFromRequest(req);
+      const outcome = game.submitScore({
+        nick: body.nick || (acctUser && acctUser.nick),
+        artist: body.artist,
+        score: body.score,
+        correct: body.correct,
+        userId: acctUser ? acctUser.id : null
+      });
       return sendJson(res, 200, { ok: true, ...outcome });
     }
 

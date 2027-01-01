@@ -222,6 +222,140 @@
     }
   });
 
+  // ---- Account: login, cloud backup & restore ----
+  let currentUser = null;
+  let authMode = 'login';
+  function updateAccountUi() {
+    const btn = $('accountBtn');
+    btn.textContent = currentUser ? (currentUser.nick || 'Account') : 'Log in';
+    $('accountSignedOut').hidden = Boolean(currentUser);
+    $('accountSignedIn').hidden = !currentUser;
+    if (currentUser) {
+      $('accountInfo').textContent = 'Signed in as ' + currentUser.email +
+        (planState && planState.unlimited ? ' · Unlimited active' : ' · Free plan');
+    }
+  }
+  function mergeServerHistory(serverHist) {
+    if (!Array.isArray(serverHist) || !serverHist.length) return;
+    const local = getHistory();
+    const byTitle = new Map();
+    [...serverHist, ...local].forEach(h => {
+      if (h && h.title && !byTitle.has(h.title)) byTitle.set(h.title, h);
+    });
+    const merged = [...byTitle.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 50);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(merged)); } catch {}
+    renderHistory();
+  }
+  async function checkSession() {
+    try {
+      const r = await apiFetch('/api/auth/me');
+      const d = await r.json().catch(() => ({}));
+      if (d.user) {
+        currentUser = d.user;
+        updateAccountUi();
+        mergeServerHistory(d.history);
+      }
+    } catch {}
+  }
+  function setAuthMode(m) {
+    authMode = m;
+    $('authModeLogin').classList.toggle('active', m === 'login');
+    $('authModeRegister').classList.toggle('active', m === 'register');
+    $('nickRow').hidden = m !== 'register';
+    $('authSubmitLabel').textContent = m === 'register' ? 'Create account' : 'Log in';
+    $('accountTitle').textContent = m === 'register' ? 'Create your CUE account' : 'Log in to CUE';
+    $('authMsg').textContent = '';
+    $('authPassword').autocomplete = m === 'register' ? 'new-password' : 'current-password';
+  }
+  $('authModeLogin').addEventListener('click', () => setAuthMode('login'));
+  $('authModeRegister').addEventListener('click', () => setAuthMode('register'));
+  function openAccount() {
+    $('authMsg').textContent = '';
+    $('accountModal').hidden = false;
+    updateAccountUi();
+  }
+  function closeAccount() { $('accountModal').hidden = true; }
+  $('accountBtn').addEventListener('click', openAccount);
+  $('accountClose').addEventListener('click', closeAccount);
+  $('accountModal').addEventListener('click', e => { if (e.target === $('accountModal')) closeAccount(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAccount(); });
+
+  $('authForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = $('authMsg');
+    msg.textContent = '';
+    const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const payload = {
+      email: $('authEmail').value.trim(),
+      password: $('authPassword').value,
+      nick: $('authNick').value.trim()
+    };
+    try {
+      const r = await apiFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d = await readJsonResponse(r);
+      if (!r.ok) throw new Error(d.error || 'Authentication failed');
+      currentUser = d.user;
+      updateAccountUi();
+      mergeServerHistory(d.history);
+      closeAccount();
+      toast(authMode === 'register' ? 'Account created — welcome to CUE!' : 'Welcome back, ' + (d.user.nick || '') + '!');
+      refreshPlan();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', async () => {
+    try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
+    currentUser = null;
+    updateAccountUi();
+    closeAccount();
+    toast('Logged out — back to this device’s profile.');
+    refreshPlan();
+  });
+
+  $('backupExportBtn').addEventListener('click', () => {
+    const data = {
+      app: 'CUE',
+      exportedAt: new Date().toISOString(),
+      user: currentUser ? { email: currentUser.email, nick: currentUser.nick } : null,
+      history: getHistory(),
+      plan: planState ? { plan: planState.plan, unlimited: planState.unlimited } : null
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'cue-backup.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Backup downloaded (cue-backup.json)');
+  });
+  $('backupImportBtn').addEventListener('click', () => $('backupFile').click());
+  $('backupFile').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const hist = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.history) ? parsed.history : []);
+      if (!hist.length) throw new Error('No history found in that file.');
+      mergeServerHistory(hist);
+      if (currentUser) {
+        for (const entry of hist.slice(0, 50)) {
+          try { await apiFetch('/api/me/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entry }) }); } catch {}
+        }
+      }
+      toast('Backup imported — ' + hist.length + ' finds restored.');
+    } catch (err) {
+      toast('Import failed: ' + err.message);
+    }
+  });
+  checkSession();
+
   // ---- Mode & examples ----
   function setKind(next) {
     kind = next;
@@ -812,10 +946,18 @@
   }
   function addHistory(d, q) {
     if (!d.found) return;
+    const entry = { title: d.title, creator: d.creator, year: d.year, type: d.type, query: q, ts: Date.now() };
     const list = getHistory().filter(x => x.title !== d.title);
-    list.unshift({ title: d.title, creator: d.creator, year: d.year, type: d.type, query: q, ts: Date.now() });
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 12)));
+    list.unshift(entry);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 50)));
     renderHistory();
+    if (currentUser) {
+      apiFetch('/api/me/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry })
+      }).catch(() => {});
+    }
   }
   function renderHistory() {
     const list = getHistory();

@@ -1,1 +1,10 @@
-{}
+{
+  "ls-test-user-1": {
+    "plan": "unlimited",
+    "status": "active",
+    "customerId": "777",
+    "subscriptionId": "555",
+    "currentPeriodEnd": null,
+    "updatedAt": 1798770527983
+  }
+}

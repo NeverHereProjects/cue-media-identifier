@@ -36,6 +36,7 @@
       <span class="status" id="aiStatus"><span class="status-dot"></span><span id="aiStatusText">CONNECTING</span></span>
       <button class="plan-pill" id="planPill" type="button" title="Your plan — click for details">FREE · 15/DAY</button>
       <button class="install-btn" id="upgradeBtnTop" type="button">Upgrade</button>
+      <button class="install-btn ghost" id="accountBtn" type="button">Log in</button>
       <button class="install-btn ghost" id="installBtn" hidden>Install app</button>
     </div>
   </header>
@@ -359,6 +360,37 @@
         Your subscription renews monthly and can be cancelled anytime. CUE stores only your anonymous
         device ID to unlock Unlimited — never your card details.
       </p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="accountModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <button type="button" class="modal-close" id="accountClose" aria-label="Close">×</button>
+      <h3 class="modal-title" id="accountTitle">Log in to CUE</h3>
+      <div id="accountSignedOut">
+        <div class="clash-seg" role="group" aria-label="Login or sign up" style="margin-bottom:18px">
+          <button type="button" class="cseg active" id="authModeLogin">Log in</button>
+          <button type="button" class="cseg" id="authModeRegister">Sign up</button>
+        </div>
+        <form id="authForm">
+          <label class="auth-field">EMAIL<input class="clash-input" id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label>
+          <label class="auth-field" id="nickRow" hidden>DISPLAY NAME<input class="clash-input" id="authNick" maxlength="24" autocomplete="nickname" placeholder="e.g. TuneHunter" /></label>
+          <label class="auth-field">PASSWORD<input class="clash-input" id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="8+ characters" /></label>
+          <button type="submit" class="primary-btn modal-checkout"><span class="btn-label" id="authSubmitLabel">Log in</span></button>
+        </form>
+        <p class="checkout-msg" id="authMsg"></p>
+        <p class="pay-note">Your plan, search history and game scores back up to your account and restore on any device. Passwords are hashed — never stored in plain text.</p>
+      </div>
+      <div id="accountSignedIn" hidden>
+        <p class="listen-sub" id="accountInfo" style="margin:0 0 18px;max-width:none"></p>
+        <div class="media-actions" style="margin-top:0">
+          <button type="button" class="action-link" id="backupExportBtn">Download backup</button>
+          <button type="button" class="action-link" id="backupImportBtn">Import backup</button>
+          <input type="file" id="backupFile" accept="application/json,.json" hidden>
+          <button type="button" class="action-link" id="logoutBtn">Log out</button>
+        </div>
+        <p class="pay-note">Backup is on: new finds save to your account automatically and restore when you log in anywhere. Download backup also saves a copy you can import later.</p>
+      </div>
     </div>
   </div>
 
