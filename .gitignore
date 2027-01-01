@@ -4,3 +4,6 @@ node_modules/
 *.log
 .DS_Store
 desktop/Start-Desktop-App.bat.user
+dist/
+*.keystore
+keystore.properties

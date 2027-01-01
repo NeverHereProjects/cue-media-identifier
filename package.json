@@ -9,7 +9,8 @@
     "health": "node -e \"fetch('http://127.0.0.1:8790/api/health').then(r=>r.json()).then(console.log)\""
   },
   "devDependencies": {
-    "electron": "^45.8.3"
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
   },
   "engines": {
     "node": ">=20"
@@ -18,5 +19,59 @@
     "@capacitor/android": "^9.2.1",
     "@capacitor/cli": "^9.2.1",
     "@capacitor/core": "^9.2.1"
+  },
+  "build": {
+    "appId": "app.cue.mediadetective",
+    "productName": "CUE",
+    "artifactName": "${productName}-${os}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "public/**",
+      "server.js",
+      "lib/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon-1024.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "CUE"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon-1024.png",
+      "category": "public.app-category.music",
+      "hardenedRuntime": false,
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon-1024.png",
+      "category": "AudioVideo"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "NeverHereProjects",
+        "repo": "cue-media-identifier"
+      }
+    ]
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true
   }
 }

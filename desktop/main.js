@@ -266,13 +266,6 @@ function createTray() {
   const menu = Menu.buildFromTemplate([
     { label: 'Open CUE', click: showWindow },
     { label: 'Listen in background (Ctrl+Alt+C)', click: () => backgroundListen() },
-    {
-      label: 'Floating bubble', type: 'checkbox', checked: true,
-      click: item => {
-        if (item.checked) createWidget();
-        else if (widgetWin && !widgetWin.isDestroyed()) widgetWin.close();
-      }
-    },
     { type: 'separator' },
     { label: 'Quit CUE', click: () => app.quit() }
   ]);
@@ -302,7 +295,9 @@ if (!gotLock) {
     if (URL === LOCAL_URL) await startLocalServer();
     createWindow();
     createTray();
-    createWidget();
+    // Floating bubble is Android/mobile-only by design; desktop builds skip it
+    // unless explicitly enabled with CUE_BUBBLE=1.
+    if (process.env.CUE_BUBBLE === '1') createWidget();
     try { globalShortcut.register(LISTEN_SHORTCUT, () => backgroundListen()); } catch {}
   });
   // Closing the window keeps CUE alive in the tray + bubble for background listening.
