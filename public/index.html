@@ -37,6 +37,7 @@
       <button class="plan-pill" id="planPill" type="button" title="Your plan — click for details">FREE · 15/DAY</button>
       <button class="install-btn" id="upgradeBtnTop" type="button">Upgrade</button>
       <button class="install-btn ghost" id="accountBtn" type="button">Log in</button>
+      <button class="install-btn ghost" id="adminBtn" type="button" hidden>Admin</button>
       <button class="install-btn ghost" id="installBtn" hidden>Install app</button>
     </div>
   </header>
@@ -391,6 +392,17 @@
         </div>
         <p class="pay-note">Backup is on: new finds save to your account automatically and restore when you log in anywhere. Download backup also saves a copy you can import later.</p>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="adminModal" hidden>
+    <div class="modal-card admin-card" role="dialog" aria-modal="true">
+      <button type="button" class="modal-close" id="adminClose" aria-label="Close">×</button>
+      <h3 class="modal-title">Admin dashboard</h3>
+      <div id="adminStats" class="admin-stats"></div>
+      <div class="board-title" style="margin-top:20px">USERS</div>
+      <div id="adminUsers"><p class="listen-sub" style="margin:0">Loading…</p></div>
+      <p class="pay-note">Grant Unlimited applies instantly (same entitlement a payment sets). Reset usage clears that user's daily free-search counter.</p>
     </div>
   </div>
 

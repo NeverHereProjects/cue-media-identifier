@@ -234,6 +234,7 @@
       $('accountInfo').textContent = 'Signed in as ' + currentUser.email +
         (planState && planState.unlimited ? ' · Unlimited active' : ' · Free plan');
     }
+    updateAdminBtn();
   }
   function mergeServerHistory(serverHist) {
     if (!Array.isArray(serverHist) || !serverHist.length) return;
@@ -355,6 +356,97 @@
     }
   });
   checkSession();
+
+  // ---- Admin dashboard (visible only to admin accounts) ----
+  function updateAdminBtn() {
+    const b = $('adminBtn');
+    if (b) b.hidden = !(currentUser && currentUser.isAdmin);
+  }
+  $('adminBtn').addEventListener('click', () => {
+    $('adminModal').hidden = false;
+    loadAdminOverview();
+  });
+  $('adminClose').addEventListener('click', () => { $('adminModal').hidden = true; });
+  $('adminModal').addEventListener('click', e => { if (e.target === $('adminModal')) $('adminModal').hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('adminModal').hidden = true; });
+
+  async function loadAdminOverview() {
+    const statsEl = $('adminStats');
+    const wrap = $('adminUsers');
+    try {
+      const r = await apiFetch('/api/admin/overview');
+      const d = await readJsonResponse(r);
+      if (!r.ok) throw new Error(d.error || 'Admin access required');
+      const cells = [
+        [d.users.total, 'Users'],
+        [d.users.unlimited, 'Unlimited'],
+        [d.usageToday, 'Searches today'],
+        [d.feedback.accuracy == null ? '—' : d.feedback.accuracy + '%', 'Feedback accuracy']
+      ];
+      statsEl.innerHTML = cells.map(([v, k]) =>
+        '<div class="admin-stat"><strong>' + escapeHtml(String(v)) + '</strong><span>' + escapeHtml(k) + '</span></div>'
+      ).join('');
+      wrap.innerHTML = '';
+      if (!d.userList.length) {
+        wrap.innerHTML = '<p class="listen-sub" style="margin:0">No users yet.</p>';
+        return;
+      }
+      d.userList.forEach(u => {
+        const row = document.createElement('div');
+        row.className = 'admin-row';
+        const info = document.createElement('div');
+        info.className = 'grow';
+        info.innerHTML = '<div><strong>' + escapeHtml(u.nick || 'Player') + '</strong> ' +
+          '<span style="color:var(--muted)">' + escapeHtml(u.email) + '</span>' +
+          (u.isAdmin ? ' <span class="result-badge" style="font-size:8px;padding:3px 7px">ADMIN</span>' : '') + '</div>' +
+          '<div style="font-size:12px;color:var(--muted)">' +
+          (u.plan === 'unlimited' ? 'Unlimited' : 'Free') + ' · ' + (u.usedToday || 0) + ' searches today · ' +
+          (u.historyCount || 0) + ' saved finds</div>';
+        row.appendChild(info);
+        const grantBtn = document.createElement('button');
+        grantBtn.type = 'button';
+        grantBtn.className = 'action-link';
+        grantBtn.textContent = u.plan === 'unlimited' ? 'Revoke Unlimited' : 'Grant Unlimited';
+        grantBtn.addEventListener('click', async () => {
+          try {
+            const rr = await apiFetch('/api/admin/grant', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: u.email, unlimited: u.plan !== 'unlimited' })
+            });
+            const dd = await readJsonResponse(rr);
+            if (!rr.ok) throw new Error(dd.error || 'Failed');
+            toast(dd.plan.unlimited ? 'Unlimited granted to ' + u.email : 'Unlimited revoked for ' + u.email);
+            loadAdminOverview();
+            if (currentUser && currentUser.email === u.email) refreshPlan();
+          } catch (err) { toast(err.message); }
+        });
+        row.appendChild(grantBtn);
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'action-link';
+        resetBtn.textContent = 'Reset today';
+        resetBtn.addEventListener('click', async () => {
+          try {
+            const rr = await apiFetch('/api/admin/reset-usage', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: u.email })
+            });
+            const dd = await readJsonResponse(rr);
+            if (!rr.ok) throw new Error(dd.error || 'Failed');
+            toast('Daily counter reset for ' + u.email);
+            loadAdminOverview();
+          } catch (err) { toast(err.message); }
+        });
+        row.appendChild(resetBtn);
+        wrap.appendChild(row);
+      });
+    } catch (err) {
+      statsEl.innerHTML = '';
+      wrap.innerHTML = '<p class="listen-sub" style="margin:0">' + escapeHtml(err.message) + '</p>';
+    }
+  }
 
   // ---- Mode & examples ----
   function setKind(next) {

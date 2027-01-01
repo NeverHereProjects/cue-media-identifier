@@ -30,6 +30,13 @@ function setSessionCookie(req, res, token) {
   const maxAge = Math.floor(auth.SESSION_MS / 1000);
   res.setHeader('Set-Cookie', 'cue_session=' + encodeURIComponent(token) + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=' + maxAge + (secure ? '; Secure' : ''));
 }
+function requireAdmin(req, res) {
+  const u = auth.userFromRequest(req);
+  if (!u) { sendJson(res, 401, { error: 'Log in first.' }); return null; }
+  if (!auth.isAdminUser(u)) { sendJson(res, 403, { error: 'Admin access required.' }); return null; }
+  return u;
+}
+
 function clearSessionCookie(req, res) {
   const secure = req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket && req.socket.encrypted);
   res.setHeader('Set-Cookie', 'cue_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : ''));
@@ -577,6 +584,56 @@ const server = http.createServer(async (req, res) => {
       const history = auth.appendHistory(u.id, body.entry || body);
       if (!history) return sendJson(res, 400, { error: 'Missing history entry.' });
       return sendJson(res, 200, { ok: true, history });
+    }
+
+    // -------------------- Admin dashboard (admin accounts only) --------------------
+    if (pathname === '/api/admin/overview' && req.method === 'GET') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const users = auth.listUsers();
+      let unlimitedCount = 0;
+      const userList = users.map(u => {
+        const st = billing.planStatus('acct:' + u.id);
+        if (st.unlimited) unlimitedCount++;
+        return { ...u, plan: st.plan, usedToday: st.unlimited ? 0 : st.usedToday };
+      });
+      let usageToday = 0;
+      try {
+        const rawUsage = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'usage.json'), 'utf8'));
+        const t = new Date().toISOString().slice(0, 10);
+        usageToday = Object.values(rawUsage).reduce((s, r) => s + (r && r.date === t ? r.count : 0), 0);
+      } catch {}
+      const fbStats = await feedback.stats();
+      return sendJson(res, 200, {
+        users: { total: users.length, unlimited: unlimitedCount, admins: users.filter(u => u.isAdmin).length },
+        usageToday,
+        feedback: { total: fbStats.total, correct: fbStats.correct, wrong: fbStats.wrong, accuracy: fbStats.accuracy },
+        boards: game.boardSummary().slice(0, 8),
+        userList
+      });
+    }
+
+    if (pathname === '/api/admin/grant' && req.method === 'POST') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const body = await readBody(req);
+      const target = auth.findByEmail(body.email || '');
+      if (!target) return sendJson(res, 404, { error: 'No user with that email.' });
+      const acctId = 'acct:' + target.id;
+      if (body.unlimited) billing.grantUnlimited(acctId, { status: 'active' });
+      else billing.revokeUnlimited(acctId);
+      return sendJson(res, 200, { ok: true, email: target.email, plan: billing.planStatus(acctId) });
+    }
+
+    if (pathname === '/api/admin/reset-usage' && req.method === 'POST') {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const body = await readBody(req);
+      const target = auth.findByEmail(body.email || '');
+      if (!target) return sendJson(res, 404, { error: 'No user with that email.' });
+      const acctId = 'acct:' + target.id;
+      billing.resetUsage(acctId);
+      return sendJson(res, 200, { ok: true, email: target.email, plan: billing.planStatus(acctId) });
     }
 
     // -------------------- Plans & payments (Stripe / Lemon Squeezy) --------------------
